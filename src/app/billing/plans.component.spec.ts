@@ -42,4 +42,18 @@ describe('PlansComponent', () => {
       queryParams: { plan: 'payg', cluster: 'acme-eu', region: 'europe-west2', promo: 'LAUNCH-2026' },
     });
   });
+
+  it('renders both plan cards, the promo field and the cluster/region inputs', () => {
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="plan-payg"]')).toBeTruthy();
+    const ent = el.querySelector('[data-testid="plan-enterprise"]');
+    expect(ent?.textContent).toContain('Contact sales');
+    expect(el.querySelector('[data-testid="promo-input"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="cluster-input"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="region-input"]')).toBeTruthy();
+    // Continue is disabled until a cluster name is entered.
+    const cont = el.querySelector('[data-testid="continue"]') as HTMLButtonElement;
+    expect(cont.disabled).toBeTrue();
+  });
 });
