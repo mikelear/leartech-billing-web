@@ -1,0 +1,36 @@
+apiVersion: tekton.dev/v1beta1
+kind: PipelineRun
+metadata:
+  creationTimestamp: null
+  name: dynamic-security-scan
+spec:
+  pipelineSpec:
+    tasks:
+    - name: dynamic-scan
+      resources: {}
+      taskSpec:
+        metadata: {}
+        stepTemplate:
+          image: uses:mikelear/leartech-pipeline-catalog/tasks/security-scan/dynamic/pullrequest.yaml@main
+          name: ""
+          resources: {}
+          workingDir: /workspace/source
+          # Same rationale as end2end.yaml — auth-ui's preview brings up
+          # the full auth stack and needs 200s+ for preview-gate to
+          # become reachable on a cold start. Bump catalog default 180s
+          # to 300s.
+          env:
+          - name: GATE_DETECT_TIMEOUT
+            value: "300"
+        steps:
+        - name: ""
+          resources: {}
+  podTemplate:
+    tolerations:
+    - key: sku
+      operator: Equal
+      value: build
+      effect: NoSchedule
+  serviceAccountName: tekton-bot
+  timeout: 30m0s
+status: {}

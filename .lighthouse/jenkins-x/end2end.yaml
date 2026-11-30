@@ -1,0 +1,42 @@
+apiVersion: tekton.dev/v1beta1
+kind: PipelineRun
+metadata:
+  creationTimestamp: null
+  name: end2end
+spec:
+  pipelineSpec:
+    tasks:
+    - name: end2end
+      resources: {}
+      taskSpec:
+        metadata: {}
+        stepTemplate:
+          image: uses:mikelear/leartech-pipeline-catalog/tasks/end2end/pullrequest.yaml@main
+          name: ""
+          resources: {}
+          workingDir: /workspace/source
+          # Catalog task env overrides go here — anything the catalog
+          # bash reads via ${VAR:-default} can be set per-consumer.
+          env:
+          # leartech-nginx base exposes /health (no /live).
+          - name: END2END_HEALTH_PATH
+            value: /health
+          # when WITH_AUTH_STACK=1. Cold spin-ups regularly need 200s+
+          # before preview-gate's Service is reachable. Override the
+          # catalog default (180s) to 300s so we hit the gate path
+          # instead of falling through to the weaker direct-probe
+          # fallback.
+          - name: GATE_DETECT_TIMEOUT
+            value: "300"
+        steps:
+        - name: ""
+          resources: {}
+  podTemplate:
+    tolerations:
+    - key: sku
+      operator: Equal
+      value: build
+      effect: NoSchedule
+  serviceAccountName: tekton-bot
+  timeout: 30m0s
+status: {}

@@ -1,0 +1,130 @@
+// Billing console styling — extends the auth-ui brand (same font stack, canvas,
+// primary #4a90d9, success #2e9e5b). Mirrors design/billing/*.html.
+
+.wrap {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 40px 28px;
+
+  &.narrow {
+    max-width: 620px;
+    text-align: center;
+  }
+}
+
+.steps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 28px;
+  font-size: 13px;
+  color: #999;
+
+  .on { color: #4a90d9; font-weight: 600; }
+  .done { color: #2e9e5b; }
+  .sep { color: #ccc; }
+}
+
+h1 { font-size: 26px; margin: 0 0 6px; color: #1a1a1a; }
+.sub { color: #666; margin: 0 0 28px; font-size: 15px; }
+
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+.card {
+  background: #fff;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 28px;
+  position: relative;
+  cursor: pointer;
+  transition: 0.15s;
+
+  &:hover { border-color: #4a90d9; box-shadow: 0 4px 16px rgba(74, 144, 217, 0.12); }
+  &.sel { border-color: #4a90d9; box-shadow: 0 0 0 2px #4a90d9 inset; }
+}
+
+.tag {
+  position: absolute; top: -11px; left: 24px;
+  background: #4a90d9; color: #fff; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.04em; padding: 3px 10px; border-radius: 20px; text-transform: uppercase;
+}
+
+.pname { font-size: 19px; font-weight: 700; color: #1a1a1a; margin: 0 0 4px; }
+.pdesc { font-size: 13.5px; color: #666; margin: 0 0 18px; min-height: 38px; }
+.price { font-size: 30px; font-weight: 700; color: #1a1a1a; small { font-size: 14px; font-weight: 400; color: #999; } }
+.price.sales { font-size: 22px; }
+
+ul.feat {
+  list-style: none; padding: 0; margin: 20px 0 0;
+  li {
+    font-size: 13.5px; color: #444; padding: 7px 0 7px 24px; position: relative; border-top: 1px solid #f0f0f0;
+    &:before { content: '✓'; color: #4a90d9; position: absolute; left: 0; font-weight: 700; }
+  }
+}
+
+.promo {
+  background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 20px 24px;
+  margin-top: 24px; display: flex; align-items: center; gap: 16px;
+
+  .lbl { font-size: 14px; font-weight: 600; color: #1a1a1a; white-space: nowrap; }
+  .hint { font-size: 12.5px; color: #999; }
+  input { flex: 1; padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+}
+
+.fields {
+  margin-top: 20px; display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center; max-width: 520px;
+  label { font-size: 13px; color: #444; }
+  input { padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+}
+
+.foot { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; }
+.note { font-size: 12.5px; color: #999; }
+
+.grid { display: grid; grid-template-columns: 1fr 320px; gap: 28px; align-items: start; }
+
+.panel {
+  background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 26px;
+  h2 { font-size: 15px; margin: 0 0 18px; color: #1a1a1a; }
+}
+
+.row {
+  display: flex; justify-content: space-between; padding: 11px 0; font-size: 14px; border-top: 1px solid #f0f0f0;
+  &:first-of-type { border-top: none; }
+  .k { color: #777; } .v { color: #1a1a1a; font-weight: 500; }
+}
+
+.summary {
+  .line { display: flex; justify-content: space-between; font-size: 14px; padding: 9px 0; .k { color: #777; } }
+  .disc { color: #2e9e5b; }
+  .tot { display: flex; justify-content: space-between; font-size: 20px; font-weight: 700; color: #1a1a1a; padding: 14px 0 0; border-top: 2px solid #eee; margin-top: 6px; }
+}
+
+.promo-chip {
+  display: flex; align-items: center; gap: 8px; background: #eafaf0; border: 1px solid #cdeedd;
+  border-radius: 7px; padding: 9px 12px; font-size: 13px; color: #217a46; margin: 4px 0 14px; b { color: #16603a; }
+}
+.promo-tag { font-size: 12px; color: #217a46; background: #eafaf0; padding: 2px 8px; border-radius: 5px; }
+
+.btn {
+  padding: 12px 24px; border-radius: 7px; font-size: 15px; font-weight: 600; border: none; cursor: pointer;
+  &:disabled { opacity: 0.55; cursor: default; }
+}
+.summary .btn { width: 100%; padding: 14px; font-size: 16px; margin-top: 12px; }
+.btn-primary { background: #4a90d9; color: #fff; &:hover { background: #3a7bc8; } }
+.btn-ghost { background: #fff; color: #4a90d9; border: 1px solid #cdddee; }
+
+.reassure { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: #777; margin-top: 14px; .lock { color: #2e9e5b; } }
+.back { margin-top: 16px; a { font-size: 13px; color: #4a90d9; cursor: pointer; } }
+.err { margin-top: 12px; color: #c0392b; font-size: 13px; }
+
+.check { width: 72px; height: 72px; border-radius: 50%; background: #eafaf0; color: #2e9e5b; font-size: 38px; line-height: 72px; margin: 0 auto 22px; }
+.prov { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b8860b; background: #fef9e9; border: 1px solid #f3e4b5; border-radius: 7px; padding: 10px 14px; margin-top: 18px; }
+.btns { display: flex; gap: 12px; justify-content: center; margin-top: 28px; }
+
+.order-row {
+  display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-top: 1px solid #f0f0f0;
+  &:first-child { border-top: none; }
+  .oc { font-weight: 600; color: #1a1a1a; }
+  .om { font-size: 13px; color: #777; }
+  .status { font-size: 12px; color: #999; text-transform: capitalize; &.paid { color: #217a46; background: #eafaf0; padding: 2px 10px; border-radius: 6px; } }
+}
+.muted { color: #999; }
