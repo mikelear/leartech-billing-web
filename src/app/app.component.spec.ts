@@ -11,15 +11,24 @@ const FAKE_USER = { email: 'pay@acme.co', userID: 'u-1' } as unknown;
 describe('AppComponent', () => {
   let fixture: ComponentFixture<AppComponent>;
   let component: AppComponent;
-  const isAuth$ = new Subject<{ isAuthenticated: boolean }>();
-  const oidc = {
-    checkAuth: jasmine.createSpy('checkAuth'),
-    isAuthenticated$: isAuth$.asObservable(),
-    logoff: jasmine.createSpy('logoff'),
+  let isAuth$: Subject<{ isAuthenticated: boolean }>;
+  let oidc: {
+    checkAuth: jasmine.Spy;
+    isAuthenticated$: Subject<{ isAuthenticated: boolean }>;
+    logoff: jasmine.Spy;
   };
   const userCtx = { getCurrentUser: () => FAKE_USER };
 
   beforeEach(async () => {
+    // A FRESH subject + spies per test, so an .error() in one test does not poison
+    // the shared stream for later tests (the cause of the flaky ordering failure).
+    isAuth$ = new Subject<{ isAuthenticated: boolean }>();
+    oidc = {
+      checkAuth: jasmine.createSpy('checkAuth').and.returnValue(of({ isAuthenticated: true })),
+      isAuthenticated$: isAuth$,
+      logoff: jasmine.createSpy('logoff').and.returnValue(of(null)),
+    };
+
     await TestBed.configureTestingModule({
       declarations: [AppComponent],
       imports: [RouterModule.forRoot([])],
@@ -28,10 +37,6 @@ describe('AppComponent', () => {
         { provide: UserContextService, useValue: userCtx },
       ],
     }).compileComponents();
-    oidc.checkAuth.calls.reset();
-    oidc.logoff.calls.reset();
-    oidc.checkAuth.and.returnValue(of({ isAuthenticated: true }));
-    oidc.logoff.and.returnValue(of(null));
     fixture = TestBed.createComponent(AppComponent);
     component = fixture.componentInstance;
   });

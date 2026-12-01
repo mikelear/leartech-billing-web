@@ -36,10 +36,7 @@ export class AppComponent implements OnInit {
   user = this.userContext.getCurrentUser();
 
   ngOnInit(): void {
-    this.oidcService
-      .checkAuth()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+    this.oidcService.checkAuth().subscribe({
         next: ({ isAuthenticated }) => {
           this.isAuthenticated = isAuthenticated;
         },
@@ -65,10 +62,7 @@ export class AppComponent implements OnInit {
   }
 
   logout(): void {
-    this.oidcService
-      .logoff()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+    this.oidcService.logoff().subscribe({
         error: () => {
           // A failed logoff should not strand the user; drop local auth state.
           this.isAuthenticated = false;
