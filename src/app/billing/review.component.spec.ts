@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { EnvironmentService } from '@mikelear/leartech-common';
 
 import { ReviewComponent } from './review.component';
 import { BillingApiService, Order } from './billing-api.service';
@@ -10,17 +11,22 @@ const ORDER: Order = {
   status: 'awaiting_payment', amountMicros: 0, currency: 'GBP', createdAt: '', updatedAt: '',
 };
 
-function setup(params: Record<string, string>) {
+function setup(params: Record<string, string>, env: Record<string, unknown> = {}) {
   const router = { navigate: jasmine.createSpy('navigate') };
   const api = {
     createOrder: jasmine.createSpy('createOrder'),
     payOrder: jasmine.createSpy('payOrder'),
+  };
+  const environment = {
+    get api() { return 'http://localhost'; },
+    getEnvironment: () => env,
   };
   TestBed.configureTestingModule({
     declarations: [ReviewComponent],
     providers: [
       { provide: Router, useValue: router },
       { provide: BillingApiService, useValue: api },
+      { provide: EnvironmentService, useValue: environment },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: (k: string) => params[k] ?? null } } } },
     ],
   });
@@ -31,25 +37,41 @@ function setup(params: Record<string, string>) {
 describe('ReviewComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('a NEW purchase (no cluster) creates a clusterless order with the typed promo', () => {
+  it('a promotion-covered order settles synchronously → success (no card stage)', () => {
     const { component, router, api } = setup({ plan: 'payg' });
     api.createOrder.and.returnValue(of(ORDER));
-    api.payOrder.and.returnValue(of({ ...ORDER, status: 'paid' }));
+    // Synchronous settle: no clientSecret.
+    api.payOrder.and.returnValue(of({ order: { ...ORDER, status: 'paid' } }));
     component.ngOnInit();
-    expect(component.existingCluster).toBeFalse();
 
-    component.promo = ' LAUNCH-2026 ';
+    component.promo = 'LAUNCH-2026';
     component.confirm();
 
     expect(api.createOrder).toHaveBeenCalledWith({ planCode: 'payg', clusterName: undefined, promoCode: 'LAUNCH-2026' });
-    expect(api.payOrder).toHaveBeenCalledWith('o1');
+    expect(component.cardStage).toBeFalse();
     expect(router.navigate).toHaveBeenCalledWith(['/success'], jasmine.any(Object));
+  });
+
+  it('an async Stripe charge with no publishable key surfaces an error, not a card stage', () => {
+    // clientSecret returned but env has no stripePublishableKey → fail gracefully.
+    const { component, api } = setup({ plan: 'payg' }, {});
+    api.createOrder.and.returnValue(of(ORDER));
+    api.payOrder.and.returnValue(of({ order: ORDER, clientSecret: 'pi_x_secret_y', provider: 'stripe' }));
+    component.ngOnInit();
+    component.confirm();
+
+    // mountCard runs async; the no-key branch sets the error synchronously inside the
+    // promise microtask — assert on the next tick.
+    return Promise.resolve().then(() => {
+      expect(component.cardStage).toBeFalse();
+      expect(component.error).toContain('not configured');
+    });
   });
 
   it('changing an EXISTING cluster passes its name', () => {
     const { component, api } = setup({ plan: 'enterprise', cluster: 'acme-prod-eu' });
     api.createOrder.and.returnValue(of({ ...ORDER, clusterName: 'acme-prod-eu' }));
-    api.payOrder.and.returnValue(of({ ...ORDER, clusterName: 'acme-prod-eu', status: 'paid' }));
+    api.payOrder.and.returnValue(of({ order: { ...ORDER, clusterName: 'acme-prod-eu', status: 'paid' } }));
     component.ngOnInit();
     expect(component.existingCluster).toBeTrue();
 

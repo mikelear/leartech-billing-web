@@ -21,6 +21,7 @@
     "@angular/router": "^20.0.0",
     "@mikelear/leartech-common": "^0.4.0",
     "@simplewebauthn/browser": "^13.3.0",
+    "@stripe/stripe-js": "^5.10.0",
     "angular-auth-oidc-client": "^18.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.6.0",

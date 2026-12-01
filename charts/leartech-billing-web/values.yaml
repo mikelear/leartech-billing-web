@@ -60,5 +60,8 @@ config:
     # billing-web's OAuth2Client allow-list must contain this audience.
     audiences:
       - leartech-billing-service
+  # Stripe publishable key (pk_...) for the Payment Element on the review page. The
+  # SECRET key never reaches the browser — only this public key. Set per-cluster.
+  stripePublishableKey: ""
   featureFlags:
     hydra: true
