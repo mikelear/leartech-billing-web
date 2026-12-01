@@ -17,6 +17,18 @@ export interface Order {
   updatedAt: string;
 }
 
+/**
+ * The response from pay. A synchronous settle (mock, or a promotion-covered £0 order)
+ * returns the order already paid with no clientSecret. An async Stripe charge returns
+ * 202 with a clientSecret the browser confirms via the Payment Element; the order is
+ * still awaiting_payment until the webhook settles it.
+ */
+export interface PayResponse {
+  order: Order;
+  clientSecret?: string;
+  provider?: string;
+}
+
 /** A subscription + its budget, read from subscription-api via the user's token. */
 export interface Subscription {
   id: string;
@@ -59,7 +71,10 @@ export class BillingApiService {
     return this.http.post<Order>(`${this.base()}/orders`, req);
   }
 
-  payOrder(id: string): Observable<Order> {
-    return this.http.post<Order>(`${this.base()}/orders/${encodeURIComponent(id)}/pay`, {});
+  // Pay. billing-api returns either the paid Order (synchronous) or, for a real
+  // Stripe charge, {order, clientSecret, provider} (HTTP 202). The caller uses the
+  // clientSecret with the Stripe Payment Element to confirm.
+  payOrder(id: string): Observable<PayResponse> {
+    return this.http.post<PayResponse>(`${this.base()}/orders/${encodeURIComponent(id)}/pay`, {});
   }
 }

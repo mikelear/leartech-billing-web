@@ -1,16 +1,25 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { BillingApiService, Order } from './billing-api.service';
+import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
+
+// Seam so tests can stub the Stripe loader without a real network/SDK load.
+export type StripeLoader = (key: string) => Promise<Stripe | null>;
+import { EnvironmentService } from '@mikelear/leartech-common';
+import { BillingApiService, Order, PayResponse } from './billing-api.service';
 
 /**
  * ReviewComponent — step 2. Review the plan, apply a promotion code (the one place a
- * code is entered), and confirm. Confirm creates the order then pays it (the mock PSP
- * accepts; a promotion zeroes the amount).
+ * code is entered), and confirm. Confirm creates the order then pays it.
  *
- * Cluster name is OPTIONAL here: for a NEW cluster it's assigned during cluster setup
- * (after payment), so it's left blank; for CHANGING an existing cluster's plan the
- * caller passes ?cluster=<name> and it's shown read-only. Region/provider are chosen
- * later during cluster setup, not on this page.
+ * Payment paths:
+ *   - a promotion-covered £0 order (or the mock PSP) settles synchronously → straight
+ *     to /success.
+ *   - a real Stripe charge returns a clientSecret; the review page mounts the Stripe
+ *     Payment Element, the user enters a card, and confirmPayment settles it. The
+ *     webhook marks the order paid; the browser is redirected to /success.
+ *
+ * Cluster name is OPTIONAL: for a NEW cluster it's assigned during setup (left blank);
+ * for CHANGING an existing cluster's plan the caller passes ?cluster=<name> (read-only).
  */
 @Component({
   standalone: false,
@@ -33,7 +42,7 @@ import { BillingApiService, Order } from './billing-api.service';
             <div class="row"><span class="k">Included budget</span><span class="v">{{ budgetLine() }}</span></div>
           </div>
 
-          <div class="panel">
+          <div class="panel" *ngIf="!cardStage">
             <h2>Promotion code</h2>
             <p class="muted small">Have a code from sales? Enter it to continue without billing.</p>
             <div class="promo-entry">
@@ -41,6 +50,12 @@ import { BillingApiService, Order } from './billing-api.service';
                      (ngModelChange)="promoError = ''" />
             </div>
             <div class="err" *ngIf="promoError" data-testid="promo-error">{{ promoError }}</div>
+          </div>
+
+          <div class="panel" *ngIf="cardStage">
+            <h2>Card details</h2>
+            <p class="muted small">Enter your card to complete payment. Test mode — use 4242 4242 4242 4242.</p>
+            <div id="payment-element" data-testid="payment-element"></div>
           </div>
         </div>
 
@@ -50,10 +65,17 @@ import { BillingApiService, Order } from './billing-api.service';
           <div class="promo-chip" *ngIf="promo.trim()">🎁 Promotion <b>{{ promo.trim() }}</b> applied</div>
           <div class="line disc" *ngIf="promo.trim()"><span class="k">Promotion credit</span><span>−{{ listPrice() }}</span></div>
           <div class="tot"><span>Due today</span><span data-testid="due">{{ dueToday() }}</span></div>
-          <button class="btn" (click)="confirm()" [disabled]="busy" data-testid="confirm">
-            {{ busy ? 'Processing…' : 'Confirm' }}
+
+          <button *ngIf="!cardStage" class="btn" (click)="confirm()" [disabled]="busy" data-testid="confirm">
+            {{ busy ? 'Processing…' : (promo.trim() ? 'Confirm' : 'Continue to payment') }}
           </button>
-          <div class="reassure"><span class="lock">🔒</span> {{ promo.trim() ? 'Covered by your promotion — no payment needed.' : 'No card required during preview.' }}</div>
+          <button *ngIf="cardStage" class="btn" (click)="payWithCard()" [disabled]="busy" data-testid="pay-card">
+            {{ busy ? 'Processing…' : 'Pay ' + listPrice() }}
+          </button>
+
+          <div class="reassure"><span class="lock">🔒</span>
+            {{ promo.trim() ? 'Covered by your promotion — no payment needed.' : 'Payments are processed securely by Stripe.' }}
+          </div>
           <div class="back"><a (click)="back()">← Back to plans</a></div>
           <div class="err" *ngIf="error" data-testid="error">{{ error }}</div>
         </div>
@@ -66,6 +88,7 @@ export class ReviewComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private api = inject(BillingApiService);
+  private env = inject(EnvironmentService);
 
   plan = 'payg';
   // Set only when changing an existing cluster's plan (?cluster=<name>); blank for a
@@ -76,6 +99,14 @@ export class ReviewComponent implements OnInit {
   promoError = '';
   busy = false;
   error = '';
+
+  // Stripe card stage: shown after an async charge returns a clientSecret.
+  cardStage = false;
+  // Overridable in tests; defaults to the real @stripe/stripe-js loader.
+  protected stripeLoader: StripeLoader = (k) => loadStripe(k);
+  private stripe: Stripe | null = null;
+  private elements: StripeElements | null = null;
+  private orderId = '';
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
@@ -114,8 +145,6 @@ export class ReviewComponent implements OnInit {
     this.api
       .createOrder({
         planCode: this.plan,
-        // Omit cluster for a new purchase (named later); pass it when changing an
-        // existing cluster's plan.
         clusterName: this.existingCluster ? this.cluster.trim() : undefined,
         promoCode: this.promo.trim() || undefined,
       })
@@ -126,12 +155,66 @@ export class ReviewComponent implements OnInit {
   }
 
   private pay(orderId: string): void {
+    this.orderId = orderId;
     this.api.payOrder(orderId).subscribe({
-      next: (order: Order) =>
-        this.router.navigate(['/success'], {
-          queryParams: { order: order.id, plan: this.plan, cluster: order.clusterName || undefined, promo: this.promo.trim() || undefined },
-        }),
+      next: (res: PayResponse) => {
+        if (res.clientSecret) {
+          // Async Stripe charge — collect the card on this page before settling.
+          void this.mountCard(res.clientSecret);
+        } else {
+          // Synchronous settle (promotion-covered / mock) — done.
+          this.toSuccess(res.order);
+        }
+      },
       error: (e) => this.fail(e),
+    });
+  }
+
+  // mountCard shows the Stripe Payment Element for the returned PaymentIntent.
+  private async mountCard(clientSecret: string): Promise<void> {
+    const envCfg = this.env.getEnvironment() as Record<string, unknown>;
+    const pk = typeof envCfg['stripePublishableKey'] === 'string' ? (envCfg['stripePublishableKey'] as string) : '';
+    if (!pk) {
+      this.fail({ message: 'Card payment is not configured (no publishable key).' });
+      return;
+    }
+    this.stripe = await this.stripeLoader(pk);
+    if (!this.stripe) {
+      this.fail({ message: 'Could not load the payment form. Please retry.' });
+      return;
+    }
+    this.elements = this.stripe.elements({ clientSecret });
+    this.cardStage = true;
+    this.busy = false;
+    // The #payment-element div exists after cardStage flips; mount next tick.
+    setTimeout(() => {
+      const el = this.elements?.create('payment');
+      el?.mount('#payment-element');
+    });
+  }
+
+  // payWithCard confirms the PaymentIntent. On success the webhook settles the order
+  // and Stripe redirects to /success; confirmPayment handles the redirect.
+  async payWithCard(): Promise<void> {
+    if (this.busy || !this.stripe || !this.elements) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    const returnUrl = `${window.location.origin}/success?order=${encodeURIComponent(this.orderId)}&plan=${encodeURIComponent(this.plan)}`;
+    const { error } = await this.stripe.confirmPayment({
+      elements: this.elements,
+      confirmParams: { return_url: returnUrl },
+    });
+    // confirmPayment only returns here on an immediate error; success redirects away.
+    if (error) {
+      this.fail({ message: error.message || 'Payment failed. Please check your card and retry.' });
+    }
+  }
+
+  private toSuccess(order: Order): void {
+    this.router.navigate(['/success'], {
+      queryParams: { order: order.id, plan: this.plan, cluster: order.clusterName || undefined, promo: this.promo.trim() || undefined },
     });
   }
 
