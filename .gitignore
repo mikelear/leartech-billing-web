@@ -1,0 +1,26 @@
+node_modules/
+dist/
+out-tsc/
+coverage/
+.angular/
+
+*.log
+npm-debug.log*
+
+.idea/
+.vscode/
+.DS_Store
+
+.env
+.env.local
+
+# end2end runtime artefacts (written by run.sh during CI + local runs)
+end2end/results.json
+end2end/*.log
+
+# end2end-ui (Playwright) runtime output
+test-results/
+playwright-report/
+
+# pr-pipelines script output
+pr-logs/

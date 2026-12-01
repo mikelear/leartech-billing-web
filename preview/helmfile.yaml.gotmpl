@@ -1,0 +1,53 @@
+environments:
+  default:
+    values:
+    - jx-values.yaml
+---
+helmDefaults:
+  timeout: 600
+repositories:
+- name: jx3
+  url: https://jenkins-x-charts.github.io/repo
+- name: leartech-charts
+  url: {{ requiredEnv "JX_CHART_REPOSITORY" }}
+  oci: true
+
+{{- $namespace := requiredEnv "PREVIEW_NAMESPACE" }}
+{{- $prNum := requiredEnv "PULL_NUMBER" }}
+{{- $appName := requiredEnv "APP_NAME" }}
+{{- $domain := .Values.jxRequirements.ingress.domain }}
+{{- $uiHost := printf "%s-pr%s.%s" $appName $prNum $domain }}
+
+# billing-web is a pure SPA — no backend of its own. The preview deploys the SPA +
+# a preview-gate readiness probe; the OIDC login + billing-api it calls are not wired
+# here, so end2end-ui asserts the app boots + the auth redirect fires.
+releases:
+- chart: jx3/jx-verify
+  name: jx-verify
+  namespace: '{{ $namespace }}'
+
+- chart: '../charts/{{ $appName }}'
+  name: preview
+  wait: true
+  createNamespace: true
+  namespace: '{{ $namespace }}'
+  values:
+  - jx-values.yaml
+  - values.yaml.gotmpl
+  set:
+  - name: jxRequirements.ingress.namespaceSubDomain
+    value: '-pr{{ $prNum }}.'
+  - name: config.api
+    value: 'https://billing-api-pr{{ $prNum }}.{{ $domain }}'
+  - name: config.auth.authority
+    value: 'https://hydra-sp-infra.jx.leartech.com'
+
+- chart: './charts/preview-gate'
+  name: preview-gate
+  namespace: '{{ $namespace }}'
+  set:
+  - name: expectedVersion
+    value: '{{ requiredEnv "VERSION" }}'
+
+# Preview gives you:
+#   https://leartech-billing-web-prN.<domain> → the billing console SPA (this build)

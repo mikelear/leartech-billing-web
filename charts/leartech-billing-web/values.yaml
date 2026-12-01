@@ -1,0 +1,64 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/mikelear/leartech-billing-web
+  tag: 0.1.0
+  pullPolicy: IfNotPresent
+
+service:
+  name: leartech-billing-web
+  type: ClusterIP
+  port: 80
+  externalPort: 80
+
+ingress:
+  annotations: {}
+  pathType: ImplementationSpecific
+  labels: {}
+
+jxRequirements:
+  ingress:
+    annotations: {}
+    apiVersion: "networking.k8s.io/v1"
+    domain: ""
+    externalDNS: false
+    namespaceSubDomain: -jx.
+    serviceType: ""
+    tls:
+      email: ""
+      enabled: false
+      production: false
+      secretName: ""
+
+knativeDeploy: false
+
+gateway:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 100m
+    memory: 128Mi
+
+jx:
+  releasedByJX: true
+
+# Runtime config served at /assets/api.conf.json. Per-cluster values set api +
+# authority in the sp-control umbrella.
+config:
+  # billing-api base URL the SPA calls (the user's token is attached by the OIDC
+  # interceptor; billing-api accepts aud=leartech-billing-service).
+  api: ""
+  auth:
+    clientId: billing-web
+    authority: ""
+    scope: "openid profile email leartechapi offline"
+    # RFC 8707 resource binding — the SPA requests a token audienced to billing-api.
+    # billing-web's OAuth2Client allow-list must contain this audience.
+    audiences:
+      - leartech-billing-service
+  featureFlags:
+    hydra: true

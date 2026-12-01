@@ -1,0 +1,11 @@
+{
+  "api": "",
+  "auth": {
+    "clientId": "billing-web",
+    "authority": "",
+    "audiences": ["leartech-billing-service"]
+  },
+  "featureFlags": {
+    "hydra": true
+  }
+}

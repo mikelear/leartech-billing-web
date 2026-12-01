@@ -1,0 +1,13 @@
+image:
+  repository: "{{ requiredEnv "DOCKER_REGISTRY" }}/{{ requiredEnv "DOCKER_REGISTRY_ORG" }}/{{ requiredEnv "APP_NAME" }}"
+  tag: "{{ requiredEnv "VERSION" }}"
+
+jxRequirements:
+  ingress:
+    namespaceSubDomain: "-pr{{ requiredEnv "PULL_NUMBER" }}."
+
+# Gateway API for PREVIEWS. No cluster serves Ingresses any more, so a chart that
+# renders the legacy Ingress leaves the preview answering 404 on every path while
+# the pod is healthy — which end2end-ui reports as "/health never returned 200".
+gateway:
+  enabled: true

@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "leartech-billing-web.fullname" . }}
+  labels:
+    {{- include "leartech-billing-web.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "leartech-billing-web.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "leartech-billing-web.selectorLabels" . | nindent 8 }}
+        # arrivals-observer's K8s ReplicaSet watcher requires both
+        # `managed-by: Helm` and `version` on the RS metadata to create
+        # an Arrival CR. RS labels inherit from spec.template.metadata.
+        # labels; selectorLabels is narrow (name + instance only —
+        # wider selectors break rolling updates), so the rest goes here
+        # outside the selector set.
+        app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+        app.kubernetes.io/managed-by: {{ .Release.Service }}
+    spec:
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/api.conf.json
+              subPath: api.conf.json
+              readOnly: true
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/assets/api.conf.json
+              subPath: api.conf.json
+              readOnly: true
+      volumes:
+        - name: runtime-config
+          configMap:
+            name: {{ include "leartech-billing-web.fullname" . }}-config

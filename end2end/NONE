@@ -1,0 +1,9 @@
+billing-web's behaviour is proven by Angular unit specs (plans continue/guard, review
+create->pay->success, error surfacing) and would need a full OAuth login + a live
+billing-api to drive end to end — neither of which a per-PR preview wires (no sp-infra
+Hydra session, no billing-api). The real cross-service proof is the estate e2e: a
+Payment Admin signs in, picks a plan, applies a promotion, confirms, and a subscription
++ budget appear — run once deployed in sp-control, not from a preview.
+
+Re-evaluate and add an executable end2end/run.sh once a preview wires a login flow and
+a billing-api instance.

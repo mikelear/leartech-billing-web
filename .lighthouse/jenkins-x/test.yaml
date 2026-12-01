@@ -1,0 +1,51 @@
+apiVersion: tekton.dev/v1beta1
+kind: PipelineRun
+metadata:
+  creationTimestamp: null
+  name: test
+spec:
+  pipelineSpec:
+    tasks:
+    - name: ng-test
+      resources: {}
+      taskSpec:
+        metadata: {}
+        stepTemplate:
+          image: uses:mikelear/leartech-pipeline-catalog/tasks/ng-test/pullrequest.yaml@main
+          name: ""
+          resources: {}
+          workingDir: /workspace/source
+          # NOTE: this block previously declared `env:` TWICE in the same
+          # mapping — once for GIT_TOKEN and again for COVERAGE_THRESHOLD.
+          # A duplicate YAML key doesn't merge: one of the two silently
+          # loses. Dropping GIT_TOKEN breaks `npm ci` against GitHub
+          # Packages for the private @mikelear/* deps; dropping
+          # COVERAGE_THRESHOLD silently disables the coverage gate. Merged
+          # into one list.
+          #
+          # Ratcheted to 80.0 after auth.service.spec.ts landed (PR #25 —
+          # generated-client migration). Coverage reports against real
+          # source so the ratchet is meaningful: untested components added
+          # later pull the average down and fail before they merge. 60.0 is
+          # the golden default; this repo is deliberately above it.
+          env:
+          - name: GIT_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: tekton-git
+                key: password
+                optional: true
+          - name: COVERAGE_THRESHOLD
+            value: "80.0"
+        steps:
+        - name: ""
+          resources: {}
+  podTemplate:
+    tolerations:
+    - key: sku
+      operator: Equal
+      value: build
+      effect: NoSchedule
+  serviceAccountName: tekton-bot
+  timeout: 1h0m0s
+status: {}
