@@ -1,6 +1,9 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
+
+// Seam so tests can stub the Stripe loader without a real network/SDK load.
+export type StripeLoader = (key: string) => Promise<Stripe | null>;
 import { EnvironmentService } from '@mikelear/leartech-common';
 import { BillingApiService, Order, PayResponse } from './billing-api.service';
 
@@ -99,6 +102,8 @@ export class ReviewComponent implements OnInit {
 
   // Stripe card stage: shown after an async charge returns a clientSecret.
   cardStage = false;
+  // Overridable in tests; defaults to the real @stripe/stripe-js loader.
+  protected stripeLoader: StripeLoader = (k) => loadStripe(k);
   private stripe: Stripe | null = null;
   private elements: StripeElements | null = null;
   private orderId = '';
@@ -167,12 +172,13 @@ export class ReviewComponent implements OnInit {
 
   // mountCard shows the Stripe Payment Element for the returned PaymentIntent.
   private async mountCard(clientSecret: string): Promise<void> {
-    const pk = (this.env.getEnvironment() as { stripePublishableKey?: string }).stripePublishableKey;
+    const envCfg = this.env.getEnvironment() as Record<string, unknown>;
+    const pk = typeof envCfg['stripePublishableKey'] === 'string' ? (envCfg['stripePublishableKey'] as string) : '';
     if (!pk) {
       this.fail({ message: 'Card payment is not configured (no publishable key).' });
       return;
     }
-    this.stripe = await loadStripe(pk);
+    this.stripe = await this.stripeLoader(pk);
     if (!this.stripe) {
       this.fail({ message: 'Could not load the payment form. Please retry.' });
       return;

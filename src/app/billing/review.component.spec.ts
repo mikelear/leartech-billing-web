@@ -97,4 +97,47 @@ describe('ReviewComponent', () => {
     expect(component.error).toBe('conflict');
     expect(router.navigate).not.toHaveBeenCalled();
   });
+
+  // A fake Stripe + Elements to drive the card stage without the real SDK.
+  function fakeStripe(confirmResult: { error?: { message: string } }) {
+    const element = { mount: jasmine.createSpy('mount') };
+    const elements = { create: jasmine.createSpy('create').and.returnValue(element) };
+    return {
+      stripe: {
+        elements: jasmine.createSpy('elements').and.returnValue(elements),
+        confirmPayment: jasmine.createSpy('confirmPayment').and.returnValue(Promise.resolve(confirmResult)),
+      },
+      elements,
+      element,
+    };
+  }
+
+  it('async charge: loadStripe returning null surfaces an error', async () => {
+    const { component, api } = setup({ plan: 'payg' }, { stripePublishableKey: 'pk_test_x' });
+    api.createOrder.and.returnValue(of(ORDER));
+    api.payOrder.and.returnValue(of({ order: ORDER, clientSecret: 'cs', provider: 'stripe' }));
+    (component as unknown as { stripeLoader: () => Promise<unknown> }).stripeLoader = () => Promise.resolve(null);
+    component.ngOnInit();
+    component.confirm();
+    await new Promise((r) => setTimeout(r));
+    expect(component.cardStage).toBeFalse();
+    expect(component.error).toContain('Could not load');
+  });
+
+  it('async charge: mounts the Payment Element then confirms (error path surfaces a message)', async () => {
+    const { component, api } = setup({ plan: 'payg' }, { stripePublishableKey: 'pk_test_x' });
+    const fake = fakeStripe({ error: { message: 'card declined' } });
+    api.createOrder.and.returnValue(of(ORDER));
+    api.payOrder.and.returnValue(of({ order: ORDER, clientSecret: 'cs', provider: 'stripe' }));
+    (component as unknown as { stripeLoader: () => Promise<unknown> }).stripeLoader = () => Promise.resolve(fake.stripe);
+    component.ngOnInit();
+    component.confirm();
+    await new Promise((r) => setTimeout(r));
+    expect(component.cardStage).toBeTrue();
+
+    await component.payWithCard();
+    expect(fake.stripe.confirmPayment).toHaveBeenCalled();
+    expect(component.error).toBe('card declined');
+  });
+
 });
