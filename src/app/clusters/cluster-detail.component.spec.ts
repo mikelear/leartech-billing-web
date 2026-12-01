@@ -1,0 +1,137 @@
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { RouterTestingModule } from '@angular/router/testing';
+import { of, throwError } from 'rxjs';
+
+import { ClusterDetailComponent } from './cluster-detail.component';
+import { ClusterApiService, ClusterDetail } from './cluster-api.service';
+import { Cluster, PHASE_STEPS } from './phases';
+
+/**
+ * THE TEMPLATE, not just the rules. phases.spec.ts proves the maths; this proves the maths reaches the DOM —
+ * a broken binding or a stray tag compiles and silently renders nothing, which is exactly the class of bug a
+ * unit test on a pure function cannot see. (The list component had a stray `</span>` that only a render catches.)
+ */
+function detail(over: Partial<Cluster> = {}): ClusterDetail {
+  const now = Date.now();
+  const c: Cluster = {
+    id: 'sp-acme-gke',
+    tenantId: 't-acme',
+    customer: 'acme',
+    clusterName: 'sp-acme-gke',
+    project: 'sp-acme-1a2b',
+    number: '123456789012',
+    region: 'us-east1',
+    zone: 'us-east1-b',
+    domain: 'acme.shipproven.com',
+    staticIp: '34.74.46.253',
+    status: 'provisioning',
+    message: 'step 31 deriving connection strings',
+    createdAt: new Date(now - 14 * 60_000).toISOString(),
+    updatedAt: new Date(now - 5_000).toISOString(),
+    ...over,
+  };
+  return {
+    cluster: c,
+    repos: {
+      cluster: c.clusterName,
+      platformRepo: 'sp-customer-acme',
+      platformUrl: 'git@github.com:Ship-Proven/sp-customer-acme.git',
+      deployKeyRef: 'sp-customer-acme-argo-deploy-key',
+    },
+  };
+}
+
+describe('ClusterDetailComponent', () => {
+  let fixture: ComponentFixture<ClusterDetailComponent>;
+  let el: HTMLElement;
+
+  function setup(res: ClusterDetail | Error): void {
+    const api = {
+      get: () => (res instanceof Error ? throwError(() => ({ status: 404 })) : of(res)),
+      list: () => of({ items: [] }),
+    };
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
+      declarations: [ClusterDetailComponent],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ clusterName: 'sp-acme-gke' }) } },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(ClusterDetailComponent);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('renders the cluster, the ticker\'s own sentence, and the phase it is in', () => {
+    setup(detail());
+
+    expect(el.querySelector('h1')?.textContent).toContain('sp-acme-gke');
+    // The producer's sentence, verbatim — not a status word standing in for it.
+    expect(el.querySelector('.ticker .what')?.textContent).toContain('step 31 deriving connection strings');
+    // The phase the named step belongs to is the one expanded, and it is marked `now`.
+    const now = el.querySelector('.phase.now');
+    expect(now?.textContent).toContain('Creating your databases');
+    expect(el.querySelectorAll('.phase.done').length).toBe(2);
+  });
+
+  it('shows the progress count from the row, not from a timer', () => {
+    setup(detail());
+    // DERIVED, not hardcoded: the count is the step's index in the pipeline order, and a grouping change should
+    // move this number rather than break the test.
+    const expected = PHASE_STEPS.indexOf('31');
+    expect(el.querySelector('.barline .num')?.textContent).toContain(expected + ' of ' + PHASE_STEPS.length);
+  });
+
+  it('does not claim progress for a cluster that has not started', () => {
+    setup(detail({ status: 'requested', message: '' }));
+    expect(el.querySelector('.barline')).toBeNull();
+    expect(el.querySelector('.ticker .what')?.textContent).toContain('Queued');
+  });
+
+  it('shows the failure and where it stopped, and says the customer need do nothing', () => {
+    setup(detail({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' }));
+    // `.failnote`, not `.failed`: the chip carries `class="chip failed"`, so a bare `.failed` selector matched the
+    // chip — which is exactly how the two got confused in the stylesheet as well.
+    const failed = el.querySelector('.failnote');
+    expect(failed?.textContent).toContain('step 88');
+    expect(failed?.textContent).toContain('no action is needed');
+    expect(el.querySelector('.chip')?.textContent).toContain('Needs attention');
+  });
+
+  it('marks a settled cluster done, with no stale warning however old the row', () => {
+    setup(detail({ status: 'ready', message: '', updatedAt: new Date(Date.now() - 86_400_000).toISOString() }));
+    expect(el.querySelector('.chip')?.textContent).toContain('Ready');
+    expect(el.querySelector('.stalenote')).toBeNull();
+    expect(el.querySelector('.barline .num')?.textContent).toContain('done');
+  });
+
+  it('says the build has gone quiet rather than looking frozen', () => {
+    setup(detail({ updatedAt: new Date(Date.now() - 200_000).toISOString() }));
+    const note = el.querySelector('.stalenote');
+    expect(note?.textContent).toContain('still running');
+    expect(el.querySelector('.ticker')?.classList).toContain('quiet');
+  });
+
+  it('keeps the clock moving with no server response, so the page is never a still image', fakeAsync(() => {
+    setup(detail());
+    const first = el.querySelector('.ticker .el')?.textContent;
+    // Five seconds pass with NO fetch: the local clock must still advance.
+    tick(5000);
+    fixture.detectChanges();
+    const second = el.querySelector('.ticker .el')?.textContent;
+    expect(first).not.toEqual(second);
+  }));
+
+  it('reports a missing or foreign cluster as not found, without inventing a state', () => {
+    setup(new Error('404'));
+    expect(el.querySelector('.err')?.textContent).toContain('No cluster called sp-acme-gke');
+    expect(el.querySelector('.phases')).toBeNull();
+  });
+});

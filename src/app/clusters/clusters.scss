@@ -1,0 +1,565 @@
+// The cluster journey's styling — the same brand as the billing console (font stack, #f5f5f5 canvas, #4a90d9
+// primary, #2e9e5b success, 8-10px radii), in a shared stylesheet for the same reason billing has one: two
+// components with their own copy of the card, the chip and the progress track is how a console's CSS drifts.
+//
+// Mirrors design 07-clusters-list.html, 08-provisioning-merged.html and 09-provisioning-phone.html.
+
+.wrap {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 32px 28px 60px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+h1 {
+  font-size: 25px;
+  margin: 0 0 5px;
+  color: #1a1a1a;
+}
+
+.sub {
+  color: #666;
+  font-size: 14px;
+  margin: 0;
+}
+
+.btn {
+  padding: 11px 20px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  border: none;
+
+  &.p {
+    background: #4a90d9;
+    color: #fff;
+
+    &:hover {
+      background: #3a7bc8;
+    }
+  }
+
+  &.g {
+    background: #fff;
+    color: #4a90d9;
+    border: 1px solid #cdddee;
+  }
+
+  &.s {
+    padding: 7px 13px;
+    font-size: 12.5px;
+  }
+}
+
+// ---- the status chip -----------------------------------------------------------------------------
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+
+  &.provisioning,
+  &.requested {
+    background: #eaf2fb;
+    color: #2d6fb3;
+  }
+
+  &.ready {
+    background: #e7f5ec;
+    color: #227a45;
+  }
+
+  &.failed {
+    background: #fdecec;
+    color: #b53434;
+  }
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4a90d9;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+// ---- THE TICKER: the one element that must never be still while a build claims to be running ---------
+.ticker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #1f2226;
+  color: #e7ecf1;
+  border-radius: 10px;
+  padding: 13px 18px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+
+  // A build that has gone quiet longer than a long step turns amber. The clock keeps moving either way; the
+  // colour is what says "still running, not stuck" versus "nothing has written for three minutes".
+  &.quiet {
+    background: #3a2f1f;
+
+    .beat {
+      background: #e0b03c;
+    }
+  }
+
+  .beat {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4ec97f;
+    flex: none;
+    animation: beat 1.8s ease-out infinite;
+  }
+
+  .what {
+    flex: 1;
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .el {
+    color: #8f9aa6;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes beat {
+  0% { box-shadow: 0 0 0 0 rgba(78, 201, 127, 0.45); }
+  70% { box-shadow: 0 0 0 9px rgba(78, 201, 127, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(78, 201, 127, 0); }
+}
+
+.stalenote {
+  margin: 8px 0 14px;
+  font-size: 12.5px;
+  color: #8a6d1f;
+}
+
+// ---- progress -----------------------------------------------------------------------------------
+.barline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0 20px;
+
+  .track {
+    flex: 1;
+    height: 6px;
+    background: #e3e3e3;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .fill {
+    height: 100%;
+    background: linear-gradient(90deg, #4a90d9, #6aa9e6);
+    transition: width 0.4s ease;
+  }
+
+  .num {
+    font-size: 12.5px;
+    color: #888;
+    white-space: nowrap;
+
+    b {
+      color: #1a1a1a;
+    }
+  }
+}
+
+// ---- phases ------------------------------------------------------------------------------------
+.phases {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.phase {
+  background: #fff;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  overflow: hidden;
+
+  &.now {
+    border-color: #bcd6f0;
+    box-shadow: 0 2px 10px rgba(74, 144, 217, 0.08);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 15px 20px;
+  }
+
+  .ico {
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    background: #f2f2f2;
+    color: #bbb;
+  }
+
+  &.done .ico {
+    background: #e7f5ec;
+    color: #2e9e5b;
+  }
+
+  &.now .ico {
+    background: #eaf2fb;
+    color: #4a90d9;
+  }
+
+  .pname {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1a1a1a;
+    flex: 1;
+  }
+
+  &.todo .pname {
+    color: #9a9a9a;
+    font-weight: 500;
+  }
+
+  .pmeta {
+    font-size: 12.5px;
+    color: #a0a0a0;
+    white-space: nowrap;
+  }
+
+  &.done .pmeta {
+    color: #2e9e5b;
+  }
+
+  .steps {
+    border-top: 1px solid #f2f2f2;
+    padding: 4px 20px 13px 56px;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    padding: 5px 0;
+    color: #555;
+
+    &.ok .s-ico {
+      color: #2e9e5b;
+    }
+
+    &.now .s-ico {
+      color: #4a90d9;
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    &.todo {
+      color: #c8c8c8;
+    }
+
+    .s-ico {
+      font-size: 10.5px;
+      width: 13px;
+      flex: none;
+      text-align: center;
+    }
+
+    .sn {
+      flex: 1;
+    }
+
+    .ms {
+      font-size: 11.5px;
+      color: #b0b0b0;
+    }
+  }
+}
+
+// ---- notes -------------------------------------------------------------------------------------
+.proof,
+.failnote {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 13px 16px;
+  border-radius: 9px;
+  font-size: 12.8px;
+  line-height: 1.55;
+}
+
+.proof {
+  background: #f7fbf8;
+  border: 1px solid #dcefe3;
+  color: #2b7a49;
+}
+
+.failnote {
+  display: block;
+  background: #fdf7f7;
+  border: 1px solid #f3dede;
+  color: #8a3d3d;
+  font-size: 13px;
+
+  .hint {
+    display: block;
+    margin-top: 6px;
+    color: #a06a6a;
+    font-size: 12.5px;
+  }
+}
+
+.loading {
+  color: #888;
+}
+
+.err {
+  background: #fdecec;
+  border: 1px solid #f3c9c9;
+  color: #b53434;
+  border-radius: 10px;
+  padding: 14px 18px;
+  font-size: 13.5px;
+}
+
+.foot {
+  margin-top: 20px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: #999;
+
+  a {
+    color: #4a90d9;
+    text-decoration: none;
+    font-weight: 600;
+  }
+}
+
+// ---- the list ----------------------------------------------------------------------------------
+.list-row {
+  background: #fff;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 20px 24px;
+  margin-bottom: 12px;
+
+  &.failed {
+    border-color: #f0cdcd;
+  }
+
+  .l1 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+
+    .name {
+      font-size: 17px;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    .dom {
+      font-size: 13px;
+      color: #888;
+      font-family: ui-monospace, Menlo, monospace;
+    }
+
+    .spacer {
+      flex: 1;
+    }
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    color: #555;
+    margin: -4px 0 14px;
+
+    .msg {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 620px;
+    }
+
+    .ago {
+      color: #a0a0a0;
+      font-size: 12px;
+      margin-left: auto;
+    }
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: #f0f0f0;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+    overflow: hidden;
+
+    .cell {
+      background: #fff;
+      padding: 13px 16px;
+
+      .k {
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #a0a0a0;
+        font-weight: 700;
+        margin-bottom: 5px;
+      }
+
+      .v {
+        font-size: 14.5px;
+        color: #1a1a1a;
+        font-weight: 600;
+
+        small {
+          font-size: 12px;
+          font-weight: 400;
+          color: #999;
+        }
+
+        &.mono {
+          font-family: ui-monospace, Menlo, monospace;
+          font-size: 13px;
+        }
+      }
+    }
+  }
+
+  .why {
+    margin-top: 12px;
+    padding: 11px 14px;
+    background: #fdf7f7;
+    border: 1px solid #f3dede;
+    border-radius: 7px;
+    font-size: 12.8px;
+    color: #8a3d3d;
+  }
+}
+
+.empty {
+  background: #fff;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 28px;
+  text-align: center;
+  color: #666;
+
+  .hint {
+    color: #999;
+    font-size: 13px;
+    margin: 4px 0 16px;
+  }
+}
+
+// ---- the phone ---------------------------------------------------------------------------------
+// The build is an hour long and a phone is where somebody checks on it. Three rules, and they are a reduction
+// rather than a reflow: the ticker is the headline, finished phases are one line each, and the action that matters
+// ("email me") is reachable without scrolling.
+@media (max-width: 640px) {
+  .wrap {
+    padding: 18px 16px 40px;
+  }
+
+  h1 {
+    font-size: 21px;
+  }
+
+  .head {
+    margin-bottom: 14px;
+  }
+
+  .ticker {
+    padding: 11px 13px;
+    font-size: 11.5px;
+  }
+
+  .barline .num {
+    font-size: 11.5px;
+  }
+
+  .phase {
+    .row {
+      padding: 13px 15px;
+    }
+
+    .pname {
+      font-size: 14px;
+    }
+
+    .steps {
+      padding: 3px 15px 11px 46px;
+    }
+
+    .step {
+      font-size: 12.5px;
+    }
+  }
+
+  .foot {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .list-row {
+    padding: 16px 18px;
+
+    .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .l1 {
+      flex-wrap: wrap;
+      gap: 8px;
+
+      .dom {
+        flex-basis: 100%;
+        order: 3;
+        font-size: 12px;
+      }
+    }
+
+    .who .msg {
+      max-width: 60vw;
+    }
+  }
+}

@@ -12,7 +12,12 @@ import { UserContextService } from '@mikelear/leartech-common';
   selector: 'app-root',
   template: `
     <nav class="topbar" *ngIf="isAuthenticated">
-      <span class="brand">Ship<span>Proven</span> · Billing</span>
+      <span class="brand">Ship<span>Proven</span></span>
+      <span class="nav">
+        <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">Subscription</a>
+        <a routerLink="/clusters" routerLinkActive="on">Clusters</a>
+        <a routerLink="/manage" routerLinkActive="on">Billing</a>
+      </span>
       <span class="who" *ngIf="user">Signed in as <b>{{ user.email }}</b></span>
       <button class="btn-link" (click)="logout()">Sign out</button>
     </nav>
@@ -22,6 +27,9 @@ import { UserContextService } from '@mikelear/leartech-common';
     .topbar { background:#fff; border-bottom:1px solid #e0e0e0; padding:14px 28px; display:flex; align-items:center; gap:20px; }
     .brand { font-size:18px; font-weight:700; color:#1a1a1a; }
     .brand span { color:#4a90d9; }
+    .nav { display:flex; gap:22px; font-size:13.5px; margin-left:14px; }
+    .nav a { color:#666; text-decoration:none; font-weight:500; }
+    .nav a.on { color:#4a90d9; font-weight:600; }
     .who { font-size:13px; color:#666; margin-left:auto; }
     .who b { color:#333; }
     .btn-link { background:none; border:none; color:#4a90d9; cursor:pointer; font-size:13px; }

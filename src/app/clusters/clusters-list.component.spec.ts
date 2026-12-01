@@ -1,0 +1,87 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { RouterTestingModule } from '@angular/router/testing';
+import { of, throwError } from 'rxjs';
+
+import { ClustersListComponent } from './clusters-list.component';
+import { ClusterApiService } from './cluster-api.service';
+import { Cluster, ClusterStatus } from './phases';
+
+function cluster(over: Partial<Cluster> = {}): Cluster {
+  const now = Date.now();
+  return {
+    id: 'sp-acme-gke',
+    tenantId: 't-acme',
+    customer: 'acme',
+    clusterName: 'sp-acme-gke',
+    project: 'sp-acme-1a2b',
+    number: '123456789012',
+    region: 'us-east1',
+    zone: 'us-east1-b',
+    domain: 'acme.shipproven.com',
+    staticIp: '34.74.46.253',
+    status: 'ready' as ClusterStatus,
+    message: '',
+    createdAt: new Date(now - 86_400_000).toISOString(),
+    updatedAt: new Date(now - 60_000).toISOString(),
+    ...over,
+  };
+}
+
+describe('ClustersListComponent', () => {
+  let fixture: ComponentFixture<ClustersListComponent>;
+  let el: HTMLElement;
+
+  function setup(clusters: Cluster[] | 'error'): void {
+    const api = {
+      list: () => (clusters === 'error' ? throwError(() => ({ status: 404 })) : of({ items: clusters })),
+      get: () => of({}),
+    };
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
+      declarations: [ClustersListComponent],
+      providers: [{ provide: ClusterApiService, useValue: api }],
+    });
+    fixture = TestBed.createComponent(ClustersListComponent);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('renders every cluster with its state, and the way into it', () => {
+    setup([cluster(), cluster({ clusterName: 'sp-acme-staging', domain: 'staging.acme.shipproven.com', status: 'provisioning' })]);
+    const rows = el.querySelectorAll('.list-row');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Ready');
+    expect(rows[1].textContent).toContain('Building');
+    // The action word changes with the state: a finished cluster is opened, one being built is watched.
+    expect(rows[0].querySelector('a.btn')?.textContent).toContain('Open');
+    expect(rows[1].querySelector('a.btn')?.textContent).toContain('Watch');
+  });
+
+  it('shows the build line only for a cluster that is still going', () => {
+    setup([cluster({ status: 'provisioning', message: 'step 31 deriving connection strings' })]);
+    expect(el.querySelector('.who .msg')?.textContent).toContain('step 31');
+    expect(el.querySelector('.who .ago')?.textContent).toContain('ago');
+  });
+
+  it('names the failure on the row rather than hiding it behind a click', () => {
+    setup([cluster({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' })]);
+    expect(el.querySelector('.why')?.textContent).toContain('step 88');
+    expect(el.querySelector('.list-row')?.classList).toContain('failed');
+    // A failed cluster is NOT styled as a panel: `.failed` is the status, `.failnote` is the panel. This is the
+    // bug this test found — the chip carried `chip failed`, and a bare `.failed` rule restyled it.
+    expect(el.querySelector('.failnote')).toBeNull();
+  });
+
+  it('distinguishes "you have no clusters" from "we could not load them"', () => {
+    setup([]);
+    expect(el.querySelector('.empty')?.textContent).toContain('No clusters yet');
+
+    TestBed.resetTestingModule();
+    setup('error');
+    // Telling a customer they have no clusters when the service is down is worse than saying nothing worked.
+    expect(el.querySelector('.err')?.textContent).toContain('could not be reached');
+    expect(el.querySelector('.empty')).toBeNull();
+  });
+});

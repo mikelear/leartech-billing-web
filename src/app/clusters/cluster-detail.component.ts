@@ -1,0 +1,291 @@
+import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { ClusterApiService } from './cluster-api.service';
+import {
+  Cluster,
+  PHASES,
+  PHASE_STEPS,
+  Progress,
+  STALE_AFTER_MS,
+  Ticker,
+  humanise,
+  isSettled,
+  phaseOfStep,
+  progressFor,
+  stepIdFromMessage,
+  tickerFor,
+} from './phases';
+
+/**
+ * ClusterDetailComponent — the provisioning screen, and the only screen in this console where a customer is
+ * LOOKING AT NOTHING HAPPENING FOR AN HOUR. Mirrors design 08-provisioning-merged.html.
+ *
+ * THREE RULES, each earned:
+ *
+ *  1. THE PAGE CLOCK ALWAYS TICKS. The "last update Ns ago" is computed locally every second, so the page is
+ *     never a still image — a frozen tab is indistinguishable from a dead build.
+ *  2. THE SERVER TIMESTAMP IS STILL SHOWN, and when it goes quiet for longer than a long step, the ticker SAYS SO
+ *     rather than pretending. A page that only animates is a lie the moment the build dies; a page that only shows
+ *     a server time looks dead between steps, and steps are minutes apart.
+ *  3. NOTHING IS ROUNDED UP TO A TICK. `ready` is a fact from the row; a warning in the message stays visible.
+ *
+ * ON THE ABSENT LOG: the step-by-step stream (`cluster.step.settled`, and `plan run --json` behind it) is not
+ * exposed over HTTP by cluster-api yet. The screen therefore shows the phases, which are derivable from the row
+ * today, and the log pane renders ONLY when a step stream arrives — an empty log with nineteen fake rows would be
+ * the exact fiction this console is built to avoid.
+ */
+@Component({
+  standalone: false,
+  selector: 'app-cluster-detail',
+  template: `
+    <div class="wrap">
+      <p class="loading" *ngIf="loading">Loading…</p>
+      <p class="err" *ngIf="error">{{ error }}</p>
+
+      <ng-container *ngIf="cluster as c">
+        <div class="head">
+          <div>
+            <h1>{{ c.clusterName }}</h1>
+            <p class="sub">{{ c.domain }} · {{ c.project }} · started {{ startedAgo }}</p>
+          </div>
+          <span class="chip" [ngClass]="c.status">
+            <span class="dot" *ngIf="running"></span>{{ statusLabel(c.status) }}
+          </span>
+        </div>
+
+        <!-- THE TICKER: always visible, and always moving while the build claims to be running. -->
+        <div class="ticker" [class.quiet]="ticker.stale">
+          <span class="beat"></span>
+          <span class="what">{{ ticker.label }}</span>
+          <span class="el" *ngIf="running">{{ clock }}</span>
+        </div>
+        <p class="stalenote" *ngIf="ticker.stale">{{ ticker.staleNote }}</p>
+
+        <div class="barline" *ngIf="c.status !== 'requested'">
+          <div class="track"><div class="fill" [style.width.%]="pct"></div></div>
+          <div class="num"><b>{{ progress.stepsDone }} of {{ progress.stepsTotal }}</b> steps · {{ pctLabel }}</div>
+        </div>
+
+        <div class="phases">
+          <div class="phase" *ngFor="let ph of phases; let i = index" [ngClass]="phaseClass(i)">
+            <div class="row">
+              <div class="ico">{{ phaseIcon(i) }}</div>
+              <div class="pname">{{ ph.name }}</div>
+              <div class="pmeta">{{ phaseMeta(i) }}</div>
+            </div>
+            <div class="steps" *ngIf="i === progress.currentPhase || (c.status === 'failed' && i === progress.settledPhases)">
+              <div class="step" *ngFor="let s of ph.steps" [ngClass]="stepClass(i, s)">
+                <span class="s-ico">{{ stepIcon(i, s) }}</span>
+                <span class="sn">Step {{ s }}</span>
+                <span class="ms">{{ stepNote(i, s) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="proof">
+          <span>🔒</span>
+          <span>
+            <b>Nothing is marked ready until it is checked.</b> The last phase signs in to every dashboard and runs
+            the platform's own suites against <em>this</em> cluster. A warning stays visible here rather than being
+            rounded up to a tick.
+          </span>
+        </div>
+
+        <div class="failnote" *ngIf="c.status === 'failed'">
+          <b>The build stopped.</b> {{ c.message || 'The reason was not recorded.' }}
+          <span class="hint">Nothing was charged again, and no action is needed — we have the failure.</span>
+        </div>
+
+        <div class="foot">
+          <span *ngIf="running">Last update {{ ago(c.updatedAt) }} · refreshing every 5 seconds</span>
+          <span *ngIf="!running">Last update {{ ago(c.updatedAt) }}</span>
+          <a routerLink="/clusters">Back to clusters</a>
+        </div>
+      </ng-container>
+    </div>
+  `,
+  styleUrls: ['./clusters.scss'],
+})
+export class ClusterDetailComponent implements OnInit, OnDestroy {
+  private api = inject(ClusterApiService);
+  private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
+
+  cluster?: Cluster;
+  loading = true;
+  error = '';
+  progress: Progress = progressFor({ status: 'requested' });
+  ticker: Ticker = { label: 'Loading…', sinceMs: 0, stale: false, staleNote: '' };
+  startedAgo = '';
+
+  readonly phases = PHASES;
+
+  private timer?: ReturnType<typeof setInterval>;
+  private poll?: ReturnType<typeof setInterval>;
+
+  /** The local clock, in words. Ticks every second so the page is never a still image. */
+  clock = '0s';
+
+  ngOnInit(): void {
+    const name = this.route.snapshot.paramMap.get('clusterName') || '';
+    this.fetch(name);
+
+    // THE TWO CLOCKS ARE SEPARATE ON PURPOSE. This one only redraws words; it never asserts that work happened.
+    this.timer = setInterval(() => this.tick(), 1000);
+
+    // Polling stops once the cluster has settled: a `ready` cluster does not become un-ready, and a page left
+    // open overnight should not keep a console tab busy.
+    this.poll = setInterval(() => {
+      if (!this.cluster || !isSettled(this.cluster.status)) {
+        this.fetch(name);
+      }
+    }, 5000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+    }
+    if (this.poll) {
+      clearInterval(this.poll);
+    }
+  }
+
+  private fetch(name: string): void {
+    this.api
+      .get(name)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (d) => {
+          this.cluster = d.cluster;
+          this.progress = progressFor(d.cluster);
+          this.loading = false;
+          this.error = '';
+          this.tick();
+        },
+        error: (e) => {
+          this.loading = false;
+          // 404 is the honest answer for another tenant's cluster as well as a missing one — cluster-api does not
+          // distinguish them, and neither should this message.
+          this.error = e && e.status === 404 ? 'No cluster called ' + name + '.' : 'Could not load this cluster.';
+        },
+      });
+  }
+
+  private tick(): void {
+    if (!this.cluster) {
+      return;
+    }
+    const now = Date.now();
+    this.ticker = tickerFor(this.cluster, now);
+    this.clock = humanise(this.ticker.sinceMs) + ' since the last update';
+    const started = now - Date.parse(this.cluster.createdAt);
+    this.startedAgo = Number.isFinite(started) ? humanise(started) + ' ago' : '';
+  }
+
+  get running(): boolean {
+    return !!this.cluster && !isSettled(this.cluster.status);
+  }
+
+  get pct(): number {
+    return this.progress.stepsTotal ? Math.round((this.progress.stepsDone / this.progress.stepsTotal) * 100) : 0;
+  }
+
+  get pctLabel(): string {
+    if (this.cluster?.status === 'ready') {
+      return 'done';
+    }
+    if (this.cluster?.status === 'failed') {
+      return 'stopped';
+    }
+    return 'in progress';
+  }
+
+  statusLabel(s: string): string {
+    switch (s) {
+      case 'ready':
+        return 'Ready';
+      case 'provisioning':
+        return 'Building';
+      case 'requested':
+        return 'Queued';
+      case 'failed':
+        return 'Needs attention';
+      default:
+        return s;
+    }
+  }
+
+  phaseClass(i: number): string {
+    if (!this.cluster) {
+      return 'todo';
+    }
+    if (i < this.progress.settledPhases) {
+      return 'done';
+    }
+    return i === this.progress.currentPhase ? 'now' : 'todo';
+  }
+
+  phaseIcon(i: number): string {
+    const cls = this.phaseClass(i);
+    if (cls === 'done') {
+      return '✓';
+    }
+    return String(i + 1);
+  }
+
+  phaseMeta(i: number): string {
+    const cls = this.phaseClass(i);
+    if (cls === 'done') {
+      return 'done';
+    }
+    return cls === 'now' ? 'in progress' : 'waiting';
+  }
+
+  stepClass(phase: number, step: string): string {
+    if (!this.cluster) {
+      return 'todo';
+    }
+    const idx = PHASE_STEPS.indexOf(step);
+    if (idx < this.progress.stepsDone) {
+      return 'ok';
+    }
+    const named = stepIdFromMessage(this.cluster.message);
+    if (named === step) {
+      return 'now';
+    }
+    if (phase === this.progress.currentPhase && this.progress.stepsDone === 0) {
+      // No step named yet: the first step of the current phase is the honest guess, and it is labelled as such by
+      // showing it as current rather than done.
+      return step === PHASES[phase].steps[0] ? 'now' : 'todo';
+    }
+    return 'todo';
+  }
+
+  stepIcon(phase: number, step: string): string {
+    const cls = this.stepClass(phase, step);
+    return cls === 'ok' ? '✓' : cls === 'now' ? '●' : '○';
+  }
+
+  stepNote(phase: number, step: string): string {
+    const cls = this.stepClass(phase, step);
+    if (cls === 'ok') {
+      return 'settled';
+    }
+    return cls === 'now' ? 'running' : 'waiting';
+  }
+
+  ago(iso: string): string {
+    const ms = Date.now() - Date.parse(iso);
+    return Number.isFinite(ms) ? humanise(ms) + ' ago' : '';
+  }
+
+  /** Exposed for the template's staleness note and for the tests. */
+  readonly staleAfterMs = STALE_AFTER_MS;
+
+  /** The phase a failing step belongs to — used by the class helper above, kept here so it is obvious. */
+  phaseOfStep = phaseOfStep;
+}
