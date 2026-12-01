@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { UserContextService } from '@mikelear/leartech-common';
 
@@ -29,40 +30,49 @@ import { UserContextService } from '@mikelear/leartech-common';
 export class AppComponent implements OnInit {
   private oidcService = inject(OidcSecurityService);
   private userContext = inject(UserContextService);
+  private destroyRef = inject(DestroyRef);
 
   isAuthenticated = false;
   user = this.userContext.getCurrentUser();
 
   ngOnInit(): void {
-    this.oidcService.checkAuth().subscribe({
-      next: ({ isAuthenticated }) => {
-        this.isAuthenticated = isAuthenticated;
-      },
-      // A state-mismatch (cleared storage with OAuth params in the URL) throws here;
-      // treat it as unauthenticated rather than letting it blank the shell.
-      error: () => {
-        this.isAuthenticated = false;
-      },
-    });
-    this.oidcService.isAuthenticated$.subscribe({
-      next: ({ isAuthenticated }) => {
-        this.isAuthenticated = isAuthenticated;
-        if (isAuthenticated) {
-          this.user = this.userContext.getCurrentUser();
-        }
-      },
-      error: () => {
-        this.isAuthenticated = false;
-      },
-    });
+    this.oidcService
+      .checkAuth()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ isAuthenticated }) => {
+          this.isAuthenticated = isAuthenticated;
+        },
+        // A state-mismatch (cleared storage with OAuth params in the URL) throws
+        // here; treat it as unauthenticated rather than letting it blank the shell.
+        error: () => {
+          this.isAuthenticated = false;
+        },
+      });
+    this.oidcService.isAuthenticated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ isAuthenticated }) => {
+          this.isAuthenticated = isAuthenticated;
+          if (isAuthenticated) {
+            this.user = this.userContext.getCurrentUser();
+          }
+        },
+        error: () => {
+          this.isAuthenticated = false;
+        },
+      });
   }
 
   logout(): void {
-    this.oidcService.logoff().subscribe({
-      error: () => {
-        // A failed logoff should not strand the user; drop local auth state.
-        this.isAuthenticated = false;
-      },
-    });
+    this.oidcService
+      .logoff()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: () => {
+          // A failed logoff should not strand the user; drop local auth state.
+          this.isAuthenticated = false;
+        },
+      });
   }
 }
