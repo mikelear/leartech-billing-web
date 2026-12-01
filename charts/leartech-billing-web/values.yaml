@@ -53,7 +53,7 @@ config:
   # interceptor; billing-api accepts aud=leartech-billing-service).
   api: ""
   auth:
-    clientId: billing-web
+    clientId: frontend-services
     authority: ""
     scope: "openid profile email leartechapi offline"
     # RFC 8707 resource binding — the SPA requests a token audienced to billing-api.
