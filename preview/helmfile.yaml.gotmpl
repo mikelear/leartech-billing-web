@@ -6,22 +6,26 @@ environments:
 helmDefaults:
   timeout: 600
 repositories:
+- name: jx3
+  url: https://jenkins-x-charts.github.io/repo
 - name: leartech-charts
   url: {{ requiredEnv "JX_CHART_REPOSITORY" }}
   oci: true
 
-# Domain from jx-values.yaml (auto-populated per cluster by jx preview create).
 {{- $namespace := requiredEnv "PREVIEW_NAMESPACE" }}
 {{- $prNum := requiredEnv "PULL_NUMBER" }}
 {{- $appName := requiredEnv "APP_NAME" }}
 {{- $domain := .Values.jxRequirements.ingress.domain }}
 {{- $uiHost := printf "%s-pr%s.%s" $appName $prNum $domain }}
 
-# billing-web is a pure SPA: it has no backend of its own. A preview deploys only
-# the SPA; the OIDC login + billing-api it calls are not wired in a preview, so the
-# e2e-ui smoke asserts the app boots (no JS error) and the OIDC redirect fires. The
-# cross-service journey is the estate e2e, not a preview.
+# billing-web is a pure SPA — no backend of its own. The preview deploys the SPA +
+# a preview-gate readiness probe; the OIDC login + billing-api it calls are not wired
+# here, so end2end-ui asserts the app boots + the auth redirect fires.
 releases:
+- chart: jx3/jx-verify
+  name: jx-verify
+  namespace: '{{ $namespace }}'
+
 - chart: '../charts/{{ $appName }}'
   name: preview
   wait: true
@@ -33,11 +37,17 @@ releases:
   set:
   - name: jxRequirements.ingress.namespaceSubDomain
     value: '-pr{{ $prNum }}.'
-  # No live billing-api in a preview; point at a placeholder so env loads cleanly.
   - name: config.api
     value: 'https://billing-api-pr{{ $prNum }}.{{ $domain }}'
   - name: config.auth.authority
     value: 'https://hydra-sp-infra.jx.leartech.com'
+
+- chart: './charts/preview-gate'
+  name: preview-gate
+  namespace: '{{ $namespace }}'
+  set:
+  - name: expectedVersion
+    value: '{{ requiredEnv "VERSION" }}'
 
 # Preview gives you:
 #   https://leartech-billing-web-prN.<domain> → the billing console SPA (this build)
