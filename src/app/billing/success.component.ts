@@ -17,7 +17,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 
       <div class="panel">
         <div class="row"><span class="k">Plan</span><span class="v">{{ planName() }}</span></div>
-        <div class="row"><span class="k">Cluster</span><span class="v">{{ cluster }} · {{ region }}</span></div>
+        <div class="row"><span class="k">Cluster</span><span class="v">{{ cluster || 'Named during setup' }}</span></div>
         <div class="row" *ngIf="promo"><span class="k">Promotion</span><span class="v"><span class="promo-tag">{{ promo }}</span></span></div>
         <div class="row"><span class="k">Status</span><span class="v">Active · provisioning</span></div>
         <div class="prov"><span>⟳</span> Your cluster is being provisioned — we'll email you when it's ready.</div>
@@ -37,14 +37,12 @@ export class SuccessComponent implements OnInit {
 
   plan = 'payg';
   cluster = '';
-  region = '';
   promo = '';
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
     this.plan = q.get('plan') || 'payg';
     this.cluster = q.get('cluster') || '';
-    this.region = q.get('region') || '';
     this.promo = q.get('promo') || '';
   }
 

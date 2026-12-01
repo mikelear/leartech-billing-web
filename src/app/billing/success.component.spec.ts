@@ -7,7 +7,7 @@ describe('SuccessComponent', () => {
   let fixture: ComponentFixture<SuccessComponent>;
   let component: SuccessComponent;
   const router = { navigate: jasmine.createSpy('navigate') };
-  const params: Record<string, string> = { plan: 'payg', cluster: 'acme-eu', region: 'europe-west2', promo: 'LAUNCH-2026' };
+  const params: Record<string, string> = { plan: 'payg', cluster: 'acme-eu', promo: 'LAUNCH-2026' };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({

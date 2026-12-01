@@ -9,7 +9,6 @@ export interface Order {
   tenantId: string;
   planCode: string;
   clusterName: string;
-  region: string;
   status: string;
   amountMicros: number;
   currency: string;
@@ -28,8 +27,9 @@ export interface Subscription {
 
 export interface CreateOrderRequest {
   planCode: string;
-  clusterName: string;
-  region?: string;
+  // Optional: a new purchase is clusterless (named later at setup); set only when
+  // changing an existing cluster's plan.
+  clusterName?: string;
   promoCode?: string;
 }
 
