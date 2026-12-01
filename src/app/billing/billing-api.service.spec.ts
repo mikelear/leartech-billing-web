@@ -43,4 +43,18 @@ describe('BillingApiService', () => {
     expect(req.request.method).toBe('POST');
     req.flush({ id: 'o1', status: 'paid' });
   });
+
+  it('propagates a 500 on listOrders', () => {
+    let errored = false;
+    service.listOrders().subscribe({ error: () => (errored = true) });
+    http.expectOne('https://billing-api.example/api/v1/orders').flush({}, { status: 500, statusText: 'err' });
+    expect(errored).toBeTrue();
+  });
+
+  it('propagates a 409 on createOrder', () => {
+    let status = 0;
+    service.createOrder({ planCode: 'payg', clusterName: 'c' }).subscribe({ error: (e) => (status = e.status) });
+    http.expectOne('https://billing-api.example/api/v1/orders').flush({ error: 'exists' }, { status: 409, statusText: 'conflict' });
+    expect(status).toBe(409);
+  });
 });

@@ -1,12 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { CanActivate, UrlTree } from '@angular/router';
-import { Observable, map } from 'rxjs';
+import { Observable, catchError, map, of } from 'rxjs';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 
 /**
  * AuthGuard protects the billing routes: a hard load of a guarded route waits for
  * the OIDC session to restore (checkAuth), and an unauthenticated visitor is sent to
- * Hydra to log in (which uses auth-ui), returning here after.
+ * Hydra to log in (which uses auth-ui), returning here after. A checkAuth error
+ * (state mismatch / cleared storage) is treated as unauthenticated and sent to login.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthGuard implements CanActivate {
@@ -18,10 +19,15 @@ export class AuthGuard implements CanActivate {
         if (isAuthenticated) {
           return true;
         }
-        sessionStorage.setItem('returnUrl', window.location.pathname);
-        this.oidcService.authorize();
-        return false;
+        return this.toLogin();
       }),
+      catchError(() => of(this.toLogin())),
     );
+  }
+
+  private toLogin(): boolean {
+    sessionStorage.setItem('returnUrl', window.location.pathname);
+    this.oidcService.authorize();
+    return false;
   }
 }

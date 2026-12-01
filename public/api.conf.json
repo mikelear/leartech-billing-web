@@ -1,8 +1,8 @@
 {
-  "api": "https://billing-api-ship-proven.jx.leartech.com",
+  "api": "",
   "auth": {
     "clientId": "billing-web",
-    "authority": "https://hydra-sp-infra.jx.leartech.com",
+    "authority": "",
     "audiences": ["leartech-billing-service"]
   },
   "featureFlags": {

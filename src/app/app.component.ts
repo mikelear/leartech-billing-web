@@ -34,18 +34,35 @@ export class AppComponent implements OnInit {
   user = this.userContext.getCurrentUser();
 
   ngOnInit(): void {
-    this.oidcService.checkAuth().subscribe(({ isAuthenticated }) => {
-      this.isAuthenticated = isAuthenticated;
+    this.oidcService.checkAuth().subscribe({
+      next: ({ isAuthenticated }) => {
+        this.isAuthenticated = isAuthenticated;
+      },
+      // A state-mismatch (cleared storage with OAuth params in the URL) throws here;
+      // treat it as unauthenticated rather than letting it blank the shell.
+      error: () => {
+        this.isAuthenticated = false;
+      },
     });
-    this.oidcService.isAuthenticated$.subscribe(({ isAuthenticated }) => {
-      this.isAuthenticated = isAuthenticated;
-      if (isAuthenticated) {
-        this.user = this.userContext.getCurrentUser();
-      }
+    this.oidcService.isAuthenticated$.subscribe({
+      next: ({ isAuthenticated }) => {
+        this.isAuthenticated = isAuthenticated;
+        if (isAuthenticated) {
+          this.user = this.userContext.getCurrentUser();
+        }
+      },
+      error: () => {
+        this.isAuthenticated = false;
+      },
     });
   }
 
   logout(): void {
-    this.oidcService.logoff().subscribe();
+    this.oidcService.logoff().subscribe({
+      error: () => {
+        // A failed logoff should not strand the user; drop local auth state.
+        this.isAuthenticated = false;
+      },
+    });
   }
 }
