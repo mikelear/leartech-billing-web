@@ -1,0 +1,179 @@
+import {
+  ClusterStatus,
+  PHASES,
+  PHASE_STEPS,
+  STALE_AFTER_MS,
+  humanise,
+  isSettled,
+  phaseOfStep,
+  progressFor,
+  stepIdFromMessage,
+  tickerFor,
+} from './phases';
+
+/** A cluster row with only the fields these rules read, so a test says what it is about. */
+function row(over: Partial<{ status: ClusterStatus; message: string; updatedAt: string; createdAt: string }> = {}) {
+  const now = new Date('2026-12-01T14:10:00Z').getTime();
+  return {
+    status: 'provisioning' as ClusterStatus,
+    message: '',
+    createdAt: new Date(now - 14 * 60_000).toISOString(),
+    updatedAt: new Date(now - 5_000).toISOString(),
+    ...over,
+  };
+}
+
+const NOW = new Date('2026-12-01T14:10:00Z').getTime();
+
+describe('phases', () => {
+  /**
+   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 19 steps; this is that list in
+   * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
+   * failure this literal exists to catch, so it is stated twice (the list, and the count).
+   */
+  it('groups exactly the pipeline\'s nineteen steps, once each, in build order', () => {
+    expect(PHASE_STEPS).toEqual([
+      '00', '10',
+      '20', '22', '70', '60', '65',
+      '25', '78', '31', '24',
+      '26', '75', '80', '85', '87',
+      '88', '89', '90',
+    ]);
+    expect(PHASE_STEPS.length).toBe(19);
+    expect(new Set(PHASE_STEPS).size).toBe(19);
+    expect(PHASES.length).toBe(5);
+    // Every phase has work in it: an empty phase is a row on the screen that can never light up.
+    PHASES.forEach((p) => expect(p.steps.length).toBeGreaterThan(0));
+  });
+
+  it('finds a step\'s phase, and -1 for an id it does not know', () => {
+    expect(phaseOfStep('00')).toBe(0);
+    expect(phaseOfStep('20')).toBe(1);
+    expect(phaseOfStep('31')).toBe(2);
+    expect(phaseOfStep('26')).toBe(3);
+    expect(phaseOfStep('90')).toBe(4);
+    // An ungrouped id is NOT silently given a phase: the caller falls back to the phase it is already on.
+    expect(phaseOfStep('99')).toBe(-1);
+  });
+
+  it('reads a step id out of the producer\'s message, and refuses to guess', () => {
+    expect(stepIdFromMessage('step 26: running provisioning jobs')).toBe('26');
+    expect(stepIdFromMessage('78 creating databases')).toBe('78');
+    expect(stepIdFromMessage('Step 90 confidence')).toBe('90');
+    // No id, an unknown id, or no message at all: null, so the screen falls back rather than inventing a step.
+    expect(stepIdFromMessage('creating the repo, deploy key and config/')).toBeNull();
+    expect(stepIdFromMessage('step 99 not a real step')).toBeNull();
+    expect(stepIdFromMessage('')).toBeNull();
+    expect(stepIdFromMessage(undefined)).toBeNull();
+  });
+
+  describe('progressFor', () => {
+    it('claims nothing for a cluster that has not started', () => {
+      const p = progressFor({ status: 'requested' });
+      expect(p.settledPhases).toBe(0);
+      expect(p.currentPhase).toBe(-1);
+      expect(p.stepsDone).toBe(0);
+    });
+
+    it('counts every step when ready', () => {
+      const p = progressFor({ status: 'ready' });
+      expect(p.settledPhases).toBe(PHASES.length);
+      expect(p.currentPhase).toBe(-1);
+      expect(p.stepsDone).toBe(19);
+    });
+
+    it('points at the named step while provisioning', () => {
+      const p = progressFor({ status: 'provisioning', message: 'step 31 deriving connection strings' });
+      expect(phaseOfStep('31')).toBe(2);
+      expect(p.currentPhase).toBe(2);
+      expect(p.settledPhases).toBe(2);
+      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('31'));
+    });
+
+    it('starts at the first phase when the message names no step', () => {
+      const p = progressFor({ status: 'provisioning', message: 'creating the repo and deploy key' });
+      expect(p.currentPhase).toBe(0);
+      expect(p.settledPhases).toBe(0);
+    });
+
+    it('stops where the failure says, not at the end', () => {
+      const p = progressFor({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' });
+      expect(p.currentPhase).toBe(-1);
+      expect(p.settledPhases).toBe(4);
+      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('88'));
+    });
+
+    it('does not claim a phase for a failure with no named step', () => {
+      const p = progressFor({ status: 'failed', message: 'the build stopped' });
+      expect(p.settledPhases).toBe(0);
+      expect(p.stepsDone).toBe(0);
+    });
+  });
+
+  describe('the ticker', () => {
+    /**
+     * THE PAGE MUST NOT LOOK FROZEN, AND MUST NOT LIE. A local clock always moves; the server timestamp says
+     * whether the BUILD is moving. Both, or the screen is either dead-looking or dishonest.
+     */
+    it('shows the producer\'s own sentence, and falls back to the status when there is none', () => {
+      expect(tickerFor(row({ message: 'step 31 deriving connection strings' }), NOW).label).toBe(
+        'step 31 deriving connection strings',
+      );
+      expect(tickerFor(row({ message: '' }), NOW).label).toBe('Building.');
+      expect(tickerFor(row({ status: 'requested', message: '' }), NOW).label).toContain('Queued');
+      expect(tickerFor(row({ status: 'ready', message: '' }), NOW).label).toContain('ready');
+    });
+
+    it('counts from the SERVER timestamp, so a stuck build is visible', () => {
+      const t = tickerFor(row({ updatedAt: new Date(NOW - 90_000).toISOString() }), NOW);
+      expect(t.sinceMs).toBe(90_000);
+      expect(t.stale).toBe(false);
+    });
+
+    it('says so, in words, when the build has gone quiet for longer than a long step', () => {
+      const t = tickerFor(row({ updatedAt: new Date(NOW - STALE_AFTER_MS - 1000).toISOString() }), NOW);
+      expect(t.stale).toBe(true);
+      expect(t.staleNote).toContain('still running');
+      // It names the slow step rather than just apologising: 4 minutes on Argo is normal and saying so pre-empts
+      // the support ticket.
+      expect(t.staleNote).toContain('Argo');
+    });
+
+    it('never calls a settled cluster stale, however old the row is', () => {
+      const day = 24 * 60 * 60 * 1000;
+      for (const status of ['ready', 'failed'] as const) {
+        const t = tickerFor(row({ status, updatedAt: new Date(NOW - day).toISOString() }), NOW);
+        expect(t.stale).toBe(false);
+        expect(t.staleNote).toBe('');
+      }
+    });
+
+    it('survives a timestamp it cannot parse instead of showing NaN', () => {
+      const t = tickerFor(row({ updatedAt: 'not a date' }), NOW);
+      // An unparseable timestamp is "we do not know", which must read as a quiet ticker rather than as NaN or as
+      // an enormous number of seconds.
+      expect(Number.isNaN(t.sinceMs)).toBe(false);
+      expect(t.sinceMs).toBe(0);
+      expect(t.stale).toBe(false);
+    });
+  });
+
+  describe('humanise', () => {
+    it('reads as a duration a person does not have to convert', () => {
+      expect(humanise(0)).toBe('0s');
+      expect(humanise(14_000)).toBe('14s');
+      expect(humanise(59_400)).toBe('59s');
+      expect(humanise(60_000)).toBe('1m');
+      expect(humanise(200_000)).toBe('3m 20s');
+      expect(humanise(2 * 60 * 60 * 1000)).toBe('2h 0m');
+      expect(humanise(-5000)).toBe('0s');
+    });
+  });
+
+  it('stops polling a settled cluster', () => {
+    expect(isSettled('ready')).toBe(true);
+    expect(isSettled('failed')).toBe(true);
+    expect(isSettled('provisioning')).toBe(false);
+    expect(isSettled('requested')).toBe(false);
+  });
+});

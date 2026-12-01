@@ -3,9 +3,13 @@
   "auth": {
     "clientId": "frontend-services",
     "authority": "",
-    "audiences": ["leartech-billing-service"]
+    "audiences": [
+      "leartech-billing-service",
+      "leartech-cluster-service"
+    ]
   },
   "featureFlags": {
     "hydra": true
-  }
+  },
+  "clusterApi": ""
 }

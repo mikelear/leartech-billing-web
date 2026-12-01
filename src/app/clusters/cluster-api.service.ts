@@ -1,0 +1,59 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { EnvironmentService } from '@mikelear/leartech-common';
+
+import { Cluster } from './phases';
+
+/** The two git repositories a cluster has, as leartech-cluster-api records them. */
+export interface ClusterRepos {
+  cluster: string;
+  platformRepo: string;
+  platformUrl: string;
+  deployKeyRef: string;
+  forgeRepo?: string;
+  forgeUrl?: string;
+  tokenRef?: string;
+}
+
+export interface ClusterDetail {
+  cluster: Cluster;
+  repos: ClusterRepos;
+}
+
+/**
+ * ClusterApiService is the HTTP seam to leartech-cluster-api.
+ *
+ * A SECOND BASE URL, not a second path on `api`. billing-api and cluster-api are separate services with separate
+ * audiences (`leartech-billing-service`, `leartech-cluster-service`), and pretending they are one host would work
+ * only until one of them moved — so `clusterApi` is its own key in api.conf.json, set per cluster by the chart.
+ *
+ * The OIDC interceptor attaches the user's token and cluster-api tenant-fences on it, so a request for another
+ * tenant's cluster is a 404 rather than something this layer has to guard against.
+ */
+@Injectable({ providedIn: 'root' })
+export class ClusterApiService {
+  private http = inject(HttpClient);
+  private env = inject(EnvironmentService);
+
+  private base(): string {
+    // A SECOND BASE URL, NOT A SECOND PATH ON `api`. cluster-api is its own service with its own audience, so it
+    // gets its own config key; sharing billing's host would work only until one of them moved.
+    //
+    // EMPTY `clusterApi` MEANS SAME-ORIGIN, which is how billing-api is wired today (the chart mounts api.conf.json
+    // beside the SPA and nginx proxies the path). So an empty key is a real, working configuration — not a
+    // fallback that quietly points at the wrong service.
+    const cfg = this.env.getEnvironment() as { clusterApi?: string };
+    return `${cfg.clusterApi || ''}/api/v1`;
+  }
+
+  /** Every cluster belonging to the caller's tenant. Tenant-fenced server-side. */
+  list(): Observable<{ items: Cluster[] }> {
+    return this.http.get<{ items: Cluster[] }>(`${this.base()}/clusters`);
+  }
+
+  /** One cluster, with the two repos it has. A cluster of another tenant answers 404. */
+  get(name: string): Observable<ClusterDetail> {
+    return this.http.get<ClusterDetail>(`${this.base()}/clusters/${encodeURIComponent(name)}`);
+  }
+}
