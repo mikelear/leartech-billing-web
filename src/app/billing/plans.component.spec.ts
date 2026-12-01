@@ -1,5 +1,4 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { PlansComponent } from './plans.component';
@@ -12,7 +11,6 @@ describe('PlansComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       declarations: [PlansComponent],
-      imports: [FormsModule],
       providers: [{ provide: Router, useValue: router }],
     }).compileComponents();
     fixture = TestBed.createComponent(PlansComponent);
@@ -20,40 +18,27 @@ describe('PlansComponent', () => {
     router.navigate.calls.reset();
   });
 
-  it('cannot continue on Enterprise (contact sales) or without a cluster name', () => {
+  it('cannot continue on Enterprise (contact sales); can on payg', () => {
     component.selected = 'enterprise';
-    component.clusterName = 'acme';
     expect(component.canContinue()).toBeFalse();
 
     component.selected = 'payg';
-    component.clusterName = '';
-    expect(component.canContinue()).toBeFalse();
-  });
-
-  it('continues on payg with a cluster name, carrying the promo code', () => {
-    component.selected = 'payg';
-    component.clusterName = 'acme-eu';
-    component.region = 'europe-west2';
-    component.promoCode = 'LAUNCH-2026';
     expect(component.canContinue()).toBeTrue();
-
-    component.continue();
-    expect(router.navigate).toHaveBeenCalledWith(['/review'], {
-      queryParams: { plan: 'payg', cluster: 'acme-eu', region: 'europe-west2', promo: 'LAUNCH-2026' },
-    });
   });
 
-  it('renders both plan cards, the promo field and the cluster/region inputs', () => {
+  it('continues to review carrying only the plan (no cluster/promo here)', () => {
+    component.selected = 'payg';
+    component.continue();
+    expect(router.navigate).toHaveBeenCalledWith(['/review'], { queryParams: { plan: 'payg' } });
+  });
+
+  it('renders both plan cards and no cluster/promo inputs', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('[data-testid="plan-payg"]')).toBeTruthy();
-    const ent = el.querySelector('[data-testid="plan-enterprise"]');
-    expect(ent?.textContent).toContain('Contact sales');
-    expect(el.querySelector('[data-testid="promo-input"]')).toBeTruthy();
-    expect(el.querySelector('[data-testid="cluster-input"]')).toBeTruthy();
-    expect(el.querySelector('[data-testid="region-input"]')).toBeTruthy();
-    // Continue is disabled until a cluster name is entered.
-    const cont = el.querySelector('[data-testid="continue"]') as HTMLButtonElement;
-    expect(cont.disabled).toBeTrue();
+    expect(el.querySelector('[data-testid="plan-enterprise"]')?.textContent).toContain('Contact sales');
+    // The promotion code + cluster fields moved to the review page.
+    expect(el.querySelector('[data-testid="promo-input"]')).toBeNull();
+    expect(el.querySelector('[data-testid="cluster-input"]')).toBeNull();
   });
 });

@@ -6,8 +6,8 @@ import { ManageComponent } from './manage.component';
 import { BillingApiService, Order } from './billing-api.service';
 
 const ORDERS: Order[] = [
-  { id: 'o1', tenantId: 't', planCode: 'payg', clusterName: 'acme-eu', region: 'europe-west2', status: 'paid', amountMicros: 0, currency: 'GBP', createdAt: '', updatedAt: '' },
-  { id: 'o2', tenantId: 't', planCode: 'enterprise', clusterName: 'acme-us', region: 'us-east1', status: 'awaiting_payment', amountMicros: 0, currency: 'GBP', createdAt: '', updatedAt: '' },
+  { id: 'o1', tenantId: 't', planCode: 'payg', clusterName: 'acme-eu', status: 'paid', amountMicros: 0, currency: 'GBP', createdAt: '', updatedAt: '' },
+  { id: 'o2', tenantId: 't', planCode: 'enterprise', clusterName: 'acme-us', status: 'awaiting_payment', amountMicros: 0, currency: 'GBP', createdAt: '', updatedAt: '' },
 ];
 
 describe('ManageComponent', () => {

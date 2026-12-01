@@ -18,7 +18,7 @@ import { BillingApiService, Order } from './billing-api.service';
         <div class="order-row" *ngFor="let o of orders" [attr.data-testid]="'order-' + o.clusterName">
           <div>
             <div class="oc">{{ o.clusterName }}</div>
-            <div class="om">{{ planName(o.planCode) }} · {{ o.region || '—' }}</div>
+            <div class="om">{{ planName(o.planCode) }}</div>
           </div>
           <span class="status" [class.paid]="o.status === 'paid' || o.status === 'active'">{{ o.status }}</span>
         </div>
