@@ -140,4 +140,16 @@ describe('ReviewComponent', () => {
     expect(component.error).toBe('card declined');
   });
 
+
+  it('sync pay without an order body still navigates using the created order id', () => {
+    const { component, router, api } = setup({ plan: 'payg' });
+    api.createOrder.and.returnValue(of({ ...ORDER, id: 'o-created' }));
+    // Defensive: pay returns no order (older/edge server), only a 200.
+    api.payOrder.and.returnValue(of({}));
+    component.ngOnInit();
+    component.promo = 'LAUNCH-2026';
+    component.confirm();
+    expect(router.navigate).toHaveBeenCalledWith(['/success'], jasmine.objectContaining({ queryParams: jasmine.objectContaining({ order: 'o-created' }) }));
+  });
+
 });

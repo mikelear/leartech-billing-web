@@ -162,7 +162,8 @@ export class ReviewComponent implements OnInit {
           // Async Stripe charge — collect the card on this page before settling.
           void this.mountCard(res.clientSecret);
         } else {
-          // Synchronous settle (promotion-covered / mock) — done.
+          // Synchronous settle (promotion-covered / mock) — done. res.order is the
+          // settled order; fall back to the id we hold if absent.
           this.toSuccess(res.order);
         }
       },
@@ -212,9 +213,14 @@ export class ReviewComponent implements OnInit {
     }
   }
 
-  private toSuccess(order: Order): void {
+  private toSuccess(order?: Order): void {
     this.router.navigate(['/success'], {
-      queryParams: { order: order.id, plan: this.plan, cluster: order.clusterName || undefined, promo: this.promo.trim() || undefined },
+      queryParams: {
+        order: order?.id || this.orderId,
+        plan: this.plan,
+        cluster: order?.clusterName || undefined,
+        promo: this.promo.trim() || undefined,
+      },
     });
   }
 
