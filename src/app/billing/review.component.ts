@@ -66,10 +66,10 @@ import { BillingApiService, Order, PayResponse } from './billing-api.service';
           <div class="line disc" *ngIf="promo.trim()"><span class="k">Promotion credit</span><span>−{{ listPrice() }}</span></div>
           <div class="tot"><span>Due today</span><span data-testid="due">{{ dueToday() }}</span></div>
 
-          <button *ngIf="!cardStage" class="btn" (click)="confirm()" [disabled]="busy" data-testid="confirm">
+          <button *ngIf="!cardStage" class="btn btn-primary" (click)="confirm()" [disabled]="busy" data-testid="confirm">
             {{ busy ? 'Processing…' : (promo.trim() ? 'Confirm' : 'Continue to payment') }}
           </button>
-          <button *ngIf="cardStage" class="btn" (click)="payWithCard()" [disabled]="busy" data-testid="pay-card">
+          <button *ngIf="cardStage" class="btn btn-primary" (click)="payWithCard()" [disabled]="busy" data-testid="pay-card">
             {{ busy ? 'Processing…' : 'Pay ' + listPrice() }}
           </button>
 
