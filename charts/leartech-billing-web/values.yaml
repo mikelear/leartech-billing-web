@@ -1,21 +1,17 @@
 replicaCount: 1
-
 image:
-  repository: ghcr.io/mikelear/leartech-billing-web
-  tag: 0.1.0
+  repository: us-central1-docker.pkg.dev/product-first/oci/leartech-billing-web
+  tag: 0.0.6
   pullPolicy: IfNotPresent
-
 service:
   name: leartech-billing-web
   type: ClusterIP
   port: 80
   externalPort: 80
-
 ingress:
   annotations: {}
   pathType: ImplementationSpecific
   labels: {}
-
 jxRequirements:
   ingress:
     annotations: {}
@@ -29,12 +25,9 @@ jxRequirements:
       enabled: false
       production: false
       secretName: ""
-
 knativeDeploy: false
-
 gateway:
   enabled: false
-
 resources:
   requests:
     cpu: 50m
@@ -42,10 +35,8 @@ resources:
   limits:
     cpu: 100m
     memory: 128Mi
-
 jx:
   releasedByJX: true
-
 # Runtime config served at /assets/api.conf.json. Per-cluster values set api +
 # authority in the sp-control umbrella.
 config:
@@ -59,7 +50,7 @@ config:
     # RFC 8707 resource binding — the SPA requests a token audienced to billing-api.
     # billing-web's OAuth2Client allow-list must contain this audience.
     audiences:
-      - leartech-billing-service
+    - leartech-billing-service
   # Stripe publishable key (pk_...) for the Payment Element on the review page. The
   # SECRET key never reaches the browser — only this public key. Set per-cluster.
   stripePublishableKey: ""
