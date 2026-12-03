@@ -6,4 +6,4 @@ metadata:
     {{- include "leartech-billing-web.labels" . | nindent 4 }}
 data:
   api.conf.json: |
-    {{- toJson .Values.config | nindent 4 }}
+    {{- omit .Values.config "services" | toJson | nindent 4 }}

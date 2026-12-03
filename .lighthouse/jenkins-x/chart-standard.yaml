@@ -1,0 +1,35 @@
+apiVersion: tekton.dev/v1beta1
+kind: PipelineRun
+metadata:
+  creationTimestamp: null
+  name: chart-standard
+spec:
+  pipelineSpec:
+    tasks:
+    - name: chart-standard
+      resources: {}
+      params:
+      - name: CHART_STORE
+        value: leartech-secrets
+      taskSpec:
+        metadata: {}
+        stepTemplate:
+          image: uses:mikelear/leartech-pipeline-catalog/tasks/chart-standard/pullrequest.yaml@main
+          name: ""
+          resources: {}
+          workingDir: /workspace/source
+          env:
+          - name: HOME
+            value: /tekton/home
+        steps:
+        - name: ""
+          resources: {}
+  podTemplate:
+    tolerations:
+    - key: sku
+      operator: Equal
+      value: build
+      effect: NoSchedule
+  serviceAccountName: tekton-bot
+  timeout: 20m0s
+status: {}
