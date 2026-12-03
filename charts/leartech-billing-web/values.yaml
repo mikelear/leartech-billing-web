@@ -52,14 +52,34 @@ config:
   # billing-api base URL the SPA calls (the user's token is attached by the OIDC
   # interceptor; billing-api accepts aud=leartech-billing-service).
   api: ""
+  # clusterApi base URL for the console's cluster screens. Set per-cluster by the
+  # gitops helmfile; empty here so a deploy that does not use the journey renders.
+  clusterApi: ""
   auth:
     clientId: frontend-services
     authority: ""
-    scope: "openid profile email leartechapi offline"
-    # RFC 8707 resource binding — the SPA requests a token audienced to billing-api.
-    # billing-web's OAuth2Client allow-list must contain this audience.
+    scope: "openid profile email leartechapi offline leartechapi:billing:write leartechapi:cluster:write"
+    # RFC 8707 resource binding. Each entry is a service this SPA calls, and the
+    # frontend-services client must ALLOW it or Hydra refuses the audience at
+    # /oauth2/authorize, before any API is reached.
     audiences:
       - leartech-billing-service
+      - leartech-cluster-service
+  # THE CONTRACT, one entry per service this SPA calls: where it points, what
+  # audience its token must carry, and the scope its API gates on. chartstd S14
+  # fails the PR when a base URL here has no entry, or an entry's audience or
+  # scopes are missing from config.auth above.
+  services:
+    billing:
+      baseUrl: api
+      audience: leartech-billing-service
+      scopes:
+        - leartechapi:billing:write
+    cluster:
+      baseUrl: clusterApi
+      audience: leartech-cluster-service
+      scopes:
+        - leartechapi:cluster:write
   # Stripe publishable key (pk_...) for the Payment Element on the review page. The
   # SECRET key never reaches the browser — only this public key. Set per-cluster.
   stripePublishableKey: ""

@@ -17,6 +17,11 @@ spec:
     always_run: true
     optional: true
     source: "test.yaml"
+  - name: chart-standard
+    context: "chart-standard"
+    always_run: true
+    optional: false
+    source: "chart-standard.yaml"
   - name: npm-audit
     context: "npm-audit"
     always_run: true
