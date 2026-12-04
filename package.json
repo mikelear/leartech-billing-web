@@ -19,7 +19,7 @@
     "@angular/platform-browser": "^20.0.0",
     "@angular/platform-browser-dynamic": "^20.0.0",
     "@angular/router": "^20.0.0",
-    "@mikelear/leartech-common": "^0.4.0",
+    "@mikelear/leartech-common": "^0.4.7",
     "@simplewebauthn/browser": "^13.3.0",
     "@stripe/stripe-js": "^5.10.0",
     "angular-auth-oidc-client": "^18.0.0",
