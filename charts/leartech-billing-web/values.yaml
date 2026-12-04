@@ -58,7 +58,7 @@ config:
   auth:
     clientId: frontend-services
     authority: ""
-    scope: "openid profile email leartechapi offline leartechapi:billing:write leartechapi:cluster:write"
+    scope: "openid profile email leartechapi offline leartechapi:billing:read leartechapi:billing:write leartechapi:subscriptions:read leartechapi:subscriptions:write leartechapi:cluster:write"
     # RFC 8707 resource binding. Each entry is a service this SPA calls, and the
     # frontend-services client must ALLOW it or Hydra refuses the audience at
     # /oauth2/authorize, before any API is reached.
@@ -74,7 +74,10 @@ config:
       baseUrl: api
       audience: leartech-billing-service
       scopes:
+        - leartechapi:billing:read
         - leartechapi:billing:write
+        - leartechapi:subscriptions:read
+        - leartechapi:subscriptions:write
     cluster:
       baseUrl: clusterApi
       audience: leartech-cluster-service
