@@ -1,6 +1,6 @@
 apiVersion: v2
 name: leartech-billing-web
 description: Billing console SPA — the Payment Admin journey (plans, review, pay, success). SP-hosted; calls leartech-billing-api.
-version: 0.1.0
-appVersion: 0.1.0
+version: 0.0.10
+appVersion: 0.0.10
 type: application
