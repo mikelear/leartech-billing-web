@@ -56,4 +56,26 @@ export class ClusterApiService {
   get(name: string): Observable<ClusterDetail> {
     return this.http.get<ClusterDetail>(`${this.base()}/clusters/${encodeURIComponent(name)}`);
   }
+
+  /**
+   * registerCustomer is what makes a cluster's customer exist.
+   *
+   * The registry refuses a cluster whose customer it does not know ("no customer <slug> for this
+   * tenant"), and until this call existed nothing created one — so the setup step could not have
+   * worked. Idempotent: a second registration of the same slug answers 200 with the existing row.
+   */
+  registerCustomer(req: { slug: string; displayName?: string }): Observable<{ customer: { slug: string }; existed: boolean }> {
+    return this.http.post<{ customer: { slug: string }; existed: boolean }>(`${this.base()}/customers`, req);
+  }
+
+  /**
+   * create queues a build. Only the two facts a customer knows: the project id, its number and the
+   * address are the build's OUTPUT, so they are absent here by design.
+   *
+   * 202, not 201: what succeeded is the REQUEST — a row and a job — and a 201 would claim a cluster
+   * that has no project, no repo and no Argo yet.
+   */
+  create(req: { customer: string; domain: string }): Observable<{ cluster: Cluster }> {
+    return this.http.post<{ cluster: Cluster }>(`${this.base()}/clusters`, req);
+  }
 }

@@ -24,7 +24,7 @@ import { Cluster, humanise } from './phases';
           <h1>Your clusters</h1>
           <p class="sub" *ngIf="clusters.length">{{ clusters.length }} cluster{{ clusters.length === 1 ? '' : 's' }}</p>
         </div>
-        <a class="btn p" routerLink="/">Add a cluster</a>
+        <a class="btn p" routerLink="/clusters/new">Add a cluster</a>
       </div>
 
       <p class="loading" *ngIf="loading">Loading your clusters…</p>
@@ -33,7 +33,7 @@ import { Cluster, humanise } from './phases';
       <div class="empty" *ngIf="!loading && !error && !clusters.length">
         <p>No clusters yet.</p>
         <p class="hint">Buying a plan creates your first one.</p>
-        <a class="btn p" routerLink="/">Choose a plan</a>
+        <a class="btn p" routerLink="/clusters/new">Choose a plan</a>
       </div>
 
       <div class="list-row" *ngFor="let c of clusters" [class.failed]="c.status === 'failed'">
