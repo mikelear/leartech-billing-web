@@ -207,3 +207,133 @@ export function humanise(ms: number): string {
 export function isSettled(status: ClusterStatus): boolean {
   return status === 'ready' || status === 'failed';
 }
+
+/**
+ * WHOSE PROBLEM A STOPPED BUILD IS, and what a person can do about it — the second thing a failed screen has to
+ * say, after the reason. A page that says "needs attention" while every step reads "waiting" tells a customer
+ * their hour produced nothing, which for the known failures is not true.
+ */
+export type Fault = 'us' | 'you' | 'unknown';
+
+export interface Failure {
+  /** The sentence that LEADS the screen: plain words, no log line, no status word. */
+  headline: string;
+  /** What happened, in one or two sentences a person can act on. */
+  why: string;
+  fault: Fault;
+  /** "Our fault." / "Needs you." / "We are looking." — the framing the headline implies. */
+  faultNote: string;
+  /** The pipeline step the build stopped at, when the row names one. */
+  stepId: string | null;
+  /** True when the container was STOPPED (killed), which is not a failing check. */
+  killed: boolean;
+  /** The machine facts, small: "OOMKilled · exit 137 · 2Gi limit". Empty when unknown. */
+  meta: string;
+  /** The row's own line, when the screen cannot classify it — better than swallowing the producer's words. */
+  detail: string;
+  /** What the screen offers: re-run the step, fix something, or wait. */
+  action: 'rerun' | 'fix' | 'wait';
+}
+
+/**
+ * failureFor reads the row's one line and returns the failure as a person needs it. Pure, so every shape this
+ * console has actually produced is a test rather than a screenshot.
+ *
+ * THE SHAPES, all taken from real runs: a container killed for memory (customer8's step 90); a build that could
+ * not be created; a request that never reached the service for want of a token; something a previous attempt
+ * left behind in DNS or a project; and the honest unknown, where the row named no step at all.
+ */
+export function failureFor(c: Pick<Cluster, 'status' | 'message'>): Failure | null {
+  if (c.status !== 'failed') {
+    return null;
+  }
+  const msg = c.message || '';
+  const stepId = stepIdFromMessage(msg);
+
+  if (/killed for memory|oomkilled/i.test(msg)) {
+    const exit = /exit\s+(\d+)/i.exec(msg);
+    const limit = /(-?\d+(?:\.\d+)?\s?(?:Gi|Mi|G|M))\s+limit/i.exec(msg);
+    const meta = ['OOMKilled'];
+    if (exit) {
+      meta.push('exit ' + exit[1]);
+    }
+    if (limit) {
+      meta.push(limit[1] + ' limit');
+    }
+    return {
+      killed: true,
+      stepId,
+      detail: '',
+      meta: meta.join(' · '),
+      fault: 'us',
+      action: 'rerun',
+      faultNote: 'Our fault, and nothing is needed from you.',
+      headline: 'The last step was killed for memory — your cluster is built and running',
+      why:
+        'Everything up to your repo and Argo finished. The step that proves the platform works was stopped ' +
+        'before it could finish, so there is no failing check to show. Your cluster was not touched by it.',
+    };
+  }
+
+  if (/could not start the build/i.test(msg)) {
+    return {
+      killed: false,
+      stepId,
+      detail: '',
+      meta: '',
+      fault: 'us',
+      action: 'rerun',
+      faultNote: 'Our fault.',
+      headline: 'The build could not be started',
+      why:
+        'The service could not create the build, so nothing was created and nothing was charged. Starting ' +
+        'again is safe.',
+    };
+  }
+
+  if (/token|unauthoriz|forbidden|\b401\b|\b403\b/i.test(msg)) {
+    return {
+      killed: false,
+      stepId,
+      detail: '',
+      meta: '',
+      fault: 'us',
+      action: 'rerun',
+      faultNote: 'Our fault — nothing you did caused this.',
+      headline: 'The build was refused before it started',
+      why:
+        'The request never reached the build service, so there is no build to show. Signing in again and ' +
+        'retrying is safe.',
+    };
+  }
+
+  if (/already exists|already in use|in your dns|quota exceeded/i.test(msg)) {
+    return {
+      killed: false,
+      stepId,
+      detail: '',
+      meta: '',
+      fault: 'you',
+      action: 'fix',
+      faultNote: 'Needs you.',
+      headline: 'Something a previous attempt left behind has to be removed first',
+      why:
+        'A name, a project or a quota from an earlier attempt is still in the way. The line above names it; ' +
+        'once it is gone the build can run from where it stopped.',
+    };
+  }
+
+  return {
+    killed: false,
+    stepId,
+    meta: '',
+    detail: msg.trim(),
+    fault: 'unknown',
+    action: 'wait',
+    faultNote: 'We are looking — nothing is needed from you.',
+    headline: 'The build stopped and the row did not name a reason',
+    why:
+      'We have the build log and we are reading it. If this is yours, we will come back to you rather than ' +
+      'ask you to retry something we cannot explain.',
+  };
+}

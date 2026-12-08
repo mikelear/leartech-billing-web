@@ -68,10 +68,25 @@ describe('ClustersListComponent', () => {
   it('names the failure on the row rather than hiding it behind a click', () => {
     setup([cluster({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' })]);
     expect(el.querySelector('.why')?.textContent).toContain('step 88');
+    expect(el.querySelector('.st')?.textContent).toContain('Stopped at 88');
     expect(el.querySelector('.list-row')?.classList).toContain('failed');
     // A failed cluster is NOT styled as a panel: `.failed` is the status, `.failnote` is the panel. This is the
     // bug this test found — the chip carried `chip failed`, and a bare `.failed` rule restyled it.
     expect(el.querySelector('.failnote')).toBeNull();
+  });
+
+  it('says on the row that a killed build was killed, and that it is ours', () => {
+    setup([
+      cluster({
+        status: 'failed',
+        message: 'step 90 — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)',
+      }),
+    ]);
+    const why = el.querySelector('.why')?.textContent || '';
+    expect(why).toContain('killed for memory');
+    expect(why).toContain('nothing is needed from you');
+    expect(el.querySelector('.st')?.textContent).toContain('Stopped at 90');
+    expect(el.querySelector('.list-row a.btn')?.textContent).toContain('What happened');
   });
 
   it('distinguishes "you have no clusters" from "we could not load them"', () => {

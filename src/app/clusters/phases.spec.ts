@@ -3,6 +3,7 @@ import {
   PHASES,
   PHASE_STEPS,
   STALE_AFTER_MS,
+  failureFor,
   humanise,
   isSettled,
   phaseOfStep,
@@ -167,6 +168,77 @@ describe('phases', () => {
       expect(humanise(200_000)).toBe('3m 20s');
       expect(humanise(2 * 60 * 60 * 1000)).toBe('2h 0m');
       expect(humanise(-5000)).toBe('0s');
+    });
+  });
+
+  /**
+   * THE FAILED SCREEN'S CONTENT, for every shape this console has actually produced. The row is one line of free
+   * text from the producer, and the page has to turn it into a headline, an owner and a next step — so the shapes
+   * are assertions here rather than screenshots.
+   */
+  describe('failureFor', () => {
+    // customer8's step 90, exactly as cluster-api now writes it.
+    const KILLED =
+      'step 90 — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)';
+
+    it('leads with the kill, names the limits, and does not blame the customer', () => {
+      const f = failureFor(row({ status: 'failed', message: KILLED }));
+      expect(f).not.toBeNull();
+      expect(f!.killed).toBe(true);
+      expect(f!.fault).toBe('us');
+      expect(f!.action).toBe('rerun');
+      expect(f!.headline).toContain('killed for memory');
+      expect(f!.headline).toContain('built and running');
+      expect(f!.meta).toBe('OOMKilled · exit 137 · 2Gi limit');
+      expect(f!.stepId).toBe('90');
+      expect(f!.faultNote).toContain('nothing is needed from you');
+    });
+
+    it('says 18 of 19 for that row, because the message names the step', () => {
+      const p = progressFor(row({ status: 'failed', message: KILLED }));
+      expect(p.stepsDone).toBe(18);
+      expect(p.stepsTotal).toBe(19);
+      expect(p.settledPhases).toBe(4);
+    });
+
+    it('does not read a suite tally as a reason', () => {
+      const f = failureFor(row({ status: 'failed', message: 'gateway PASS 2 FAIL 0 SKIP 5 (success=True)' }));
+      expect(f!.fault).toBe('unknown');
+      expect(f!.stepId).toBeNull();
+      expect(f!.action).toBe('wait');
+    });
+
+    it('calls a build that never started ours', () => {
+      const f = failureFor(row({ status: 'failed', message: 'could not start the build (job sp-acme-gke-1): 409' }));
+      expect(f!.fault).toBe('us');
+      expect(f!.headline).toContain('could not be started');
+    });
+
+    it('calls a refused token ours, and says so in those words', () => {
+      const f = failureFor(row({ status: 'failed', message: 'a bearer token is required' }));
+      expect(f!.fault).toBe('us');
+      expect(f!.faultNote).toContain('nothing you did');
+    });
+
+    it('calls a leftover project or name the customer’s to clear', () => {
+      const f = failureFor(row({ status: 'failed', message: 'customer8.shipproven.com already exists in your DNS' }));
+      expect(f!.fault).toBe('you');
+      expect(f!.action).toBe('fix');
+    });
+
+    it('never invents a failure for a cluster that has not failed', () => {
+      expect(failureFor(row({ status: 'ready' }))).toBeNull();
+      expect(failureFor(row({ status: 'provisioning' }))).toBeNull();
+      expect(failureFor(row({ status: 'requested' }))).toBeNull();
+    });
+
+    it('is never empty, whatever the row carried', () => {
+      for (const message of ['', 'done', '\u001b[1mFAIL\u001b[0m gh is not on PATH']) {
+        const f = failureFor(row({ status: 'failed', message }));
+        expect(f!.headline.length).toBeGreaterThan(10);
+        expect(f!.why.length).toBeGreaterThan(20);
+        expect(f!.faultNote.length).toBeGreaterThan(5);
+      }
     });
   });
 

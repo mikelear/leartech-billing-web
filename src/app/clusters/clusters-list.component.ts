@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 
 import { ClusterApiService } from './cluster-api.service';
-import { Cluster, humanise } from './phases';
+import { Cluster, Failure, failureFor, humanise } from './phases';
 
 /**
  * ClustersListComponent — the anchor screen of the cluster journey: every cluster, its state, and the way into
@@ -40,7 +40,7 @@ import { Cluster, humanise } from './phases';
         <div class="l1">
           <span class="name">{{ c.clusterName }}</span>
           <span class="dom">{{ c.domain }}</span>
-          <span class="st" [ngClass]="c.status">{{ statusLabel(c.status) }}</span>
+          <span class="st" [ngClass]="c.status">{{ chipLabel(c) }}</span>
           <span class="spacer"></span>
           <a class="btn g s" [routerLink]="['/clusters', c.clusterName]">
             {{ c.status === 'ready' ? 'Open' : c.status === 'failed' ? 'What happened' : 'Watch' }}
@@ -49,7 +49,7 @@ import { Cluster, humanise } from './phases';
 
         <div class="who" *ngIf="c.status === 'provisioning' || c.status === 'requested'">
           <span class="dotp"></span><span class="msg">{{ c.message || 'Queued' }}</span>
-          <span class="ago">updated {{ ago(c.updatedAt) }}</span>
+          <span class="ago">updated {{ agoAt(c.updatedAt, nowMs) }}</span>
         </div>
 
         <div class="grid">
@@ -59,7 +59,10 @@ import { Cluster, humanise } from './phases';
           <div class="cell"><div class="k">Created</div><div class="v">{{ c.createdAt | date: 'd MMM y' }}</div></div>
         </div>
 
-        <div class="why" *ngIf="c.status === 'failed'">{{ c.message || 'The build stopped without a named reason.' }}</div>
+        <div class="why" *ngIf="c.status === 'failed' && failedReason(c) as f">
+          <b>{{ f.headline }}</b> <span class="sub2">{{ f.faultNote }}</span>
+          <div class="raw mono" *ngIf="f.detail">{{ f.detail }}</div>
+        </div>
       </div>
 
       <div class="foot">
@@ -79,6 +82,9 @@ export class ClustersListComponent implements OnInit {
   loading = true;
   error = '';
 
+  /** The clock reading the rows are rendered against: one per load, so the text cannot change mid-check. */
+  nowMs = Date.now();
+
   ngOnInit(): void {
     this.api
       .list()
@@ -86,6 +92,7 @@ export class ClustersListComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.clusters = r.items || [];
+          this.nowMs = Date.now();
           this.loading = false;
         },
         error: (e) => {
@@ -101,6 +108,19 @@ export class ClustersListComponent implements OnInit {
       });
   }
 
+  /** The one line a failed row carries: the reason, in the words the detail screen uses. */
+  failedReason(c: Cluster): Failure | null {
+    return failureFor(c);
+  }
+
+  chipLabel(c: Cluster): string {
+    const f = failureFor(c);
+    if (!f) {
+      return this.statusLabel(c.status);
+    }
+    return f.stepId ? 'Stopped at ' + f.stepId : 'Stopped';
+  }
+
   statusLabel(s: string): string {
     switch (s) {
       case 'ready':
@@ -114,6 +134,12 @@ export class ClustersListComponent implements OnInit {
       default:
         return s;
     }
+  }
+
+  /** Pure: the instant is passed in, so the template holds no clock of its own. */
+  agoAt(iso: string, nowMs: number): string {
+    const ms = nowMs - Date.parse(iso);
+    return Number.isFinite(ms) ? humanise(Math.max(0, ms)) + ' ago' : '';
   }
 
   ago(iso: string): string {
