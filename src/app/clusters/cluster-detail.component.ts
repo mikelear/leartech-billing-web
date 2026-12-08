@@ -14,6 +14,8 @@ import {
   isSettled,
   phaseOfStep,
   progressFor,
+  Failure,
+  failureFor,
   stepIdFromMessage,
   tickerFor,
 } from './phases';
@@ -51,17 +53,29 @@ import {
             <p class="sub">{{ c.domain }} · {{ c.project }} · started {{ startedAgo }}</p>
           </div>
           <span class="chip" [ngClass]="c.status">
-            <span class="dot" *ngIf="running"></span>{{ statusLabel(c.status) }}
+            <span class="dot" *ngIf="running"></span>{{ chipLabel(c) }}
           </span>
         </div>
 
-        <!-- THE TICKER: always visible, and always moving while the build claims to be running. -->
-        <div class="ticker" [class.quiet]="ticker.stale">
+        <!-- THE TICKER runs while the build claims to be running; a stopped build leads with its reason. -->
+        <div class="ticker" [class.quiet]="ticker.stale" *ngIf="!failure">
           <span class="beat"></span>
           <span class="what">{{ ticker.label }}</span>
           <span class="el" *ngIf="running">{{ clock }}</span>
         </div>
         <p class="stalenote" *ngIf="ticker.stale">{{ ticker.staleNote }}</p>
+
+        <!-- THE REASON LEADS: what happened, whose it is, and which step it stopped at. -->
+        <div class="fail" *ngIf="failure as f" [ngClass]="f.fault">
+          <div class="fh">{{ f.headline }}</div>
+          <p class="fwhy">{{ f.why }}</p>
+          <p class="fmeta raw mono" *ngIf="f.detail">{{ f.detail }}</p>
+          <p class="fmeta" *ngIf="f.meta">
+            <span class="mono">{{ f.meta }}</span>
+            <span *ngIf="f.stepId"> · step {{ f.stepId }} of {{ progress.stepsTotal }}</span>
+          </p>
+          <p class="fault"><b>{{ f.faultNote }}</b></p>
+        </div>
 
         <div class="barline" *ngIf="c.status !== 'requested'">
           <div class="track"><div class="fill" [style.width.%]="pct"></div></div>
@@ -94,14 +108,10 @@ import {
           </span>
         </div>
 
-        <div class="failnote" *ngIf="c.status === 'failed'">
-          <b>The build stopped.</b> {{ c.message || 'The reason was not recorded.' }}
-          <span class="hint">Nothing was charged again, and no action is needed — we have the failure.</span>
-        </div>
 
         <div class="foot">
-          <span *ngIf="running">Last update {{ ago(c.updatedAt) }} · refreshing every 5 seconds</span>
-          <span *ngIf="!running">Last update {{ ago(c.updatedAt) }}</span>
+          <span *ngIf="running">Last update {{ updatedAgo }} · refreshing every 5 seconds</span>
+          <span *ngIf="!running">Last update {{ updatedAgo }}</span>
           <a routerLink="/clusters">Back to clusters</a>
         </div>
       </ng-container>
@@ -128,6 +138,9 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
 
   /** The local clock, in words. Ticks every second so the page is never a still image. */
   clock = '0s';
+
+  /** "N ago" for the row, recomputed on the same tick rather than inside the template. */
+  updatedAgo = '';
 
   ngOnInit(): void {
     const name = this.route.snapshot.paramMap.get('clusterName') || '';
@@ -184,6 +197,21 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     this.clock = humanise(this.ticker.sinceMs) + ' since the last update';
     const started = now - Date.parse(this.cluster.createdAt);
     this.startedAgo = Number.isFinite(started) ? humanise(started) + ' ago' : '';
+    this.updatedAgo = this.ago(this.cluster.updatedAt);
+  }
+
+  /** The failure, as a person needs it: the reason first, then whose it is. */
+  get failure(): Failure | null {
+    return this.cluster ? failureFor(this.cluster) : null;
+  }
+
+  /** The chip names the step a build stopped at, so the list and the page agree with each other. */
+  chipLabel(c: Cluster): string {
+    const f = failureFor(c);
+    if (!f) {
+      return this.statusLabel(c.status);
+    }
+    return f.stepId ? 'Stopped at ' + f.stepId : 'Stopped';
   }
 
   get running(): boolean {
