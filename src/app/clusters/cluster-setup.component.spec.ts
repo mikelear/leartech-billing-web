@@ -6,15 +6,17 @@ import { of, throwError } from 'rxjs';
 
 import { ClusterSetupComponent } from './cluster-setup.component';
 import { ClusterApiService } from './cluster-api.service';
-import { Cluster } from './phases';
+import { Cluster, PHASES, TOTAL_MINUTES, domainFor } from './phases';
 
 /**
- * THE SETUP FORM ASKS FOR TWO THINGS, AND THE ORDER OF THE TWO CALLS IS THE POINT.
+ * THE SETUP SCREEN ASKS FOR ONE THING, AND THE ORDER OF THE TWO CALLS IS THE POINT.
  *
- * A customer cannot know a GCP project number, so the form must not ask; and `POST /clusters`
- * refuses a customer the registry does not know, so `POST /customers` must happen FIRST. Both are
- * asserted here rather than in a browser, because that failure — a cluster request answering
- * 404 "no customer <slug> for this tenant" — reads like a typo in the form.
+ * A customer cannot know a GCP project number, and cannot be trusted to spell their own address — it is
+ * derived from the name, so there is no domain field to get wrong (the previous screen had one, and it was
+ * once filled in with a double dot). What the screen owes the customer instead is the SHAPE of the wait.
+ *
+ * `POST /customers` must happen BEFORE `POST /clusters`: the registry refuses a cluster whose customer it
+ * does not know, and that 404 reads like a typo in the form.
  */
 describe('ClusterSetupComponent', () => {
   let fixture: ComponentFixture<ClusterSetupComponent>;
@@ -39,12 +41,44 @@ describe('ClusterSetupComponent', () => {
     fixture.detectChanges();
   });
 
-  function fill(customer: string, domain: string): void {
-    const c = fixture.componentInstance;
-    c.customer = customer;
-    c.domain = domain;
+  function fill(customer: string): void {
+    fixture.componentInstance.customer = customer;
     fixture.detectChanges();
   }
+
+  function text(): string {
+    return (fixture.nativeElement as HTMLElement).textContent || '';
+  }
+
+  it('asks for the name and nothing else', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('input').length).toBe(1);
+    expect(el.querySelector('#domain')).toBeNull();
+    expect(text()).toContain('Cluster name');
+  });
+
+  it('shows the address and the cluster name the build will create', () => {
+    fill('customer8');
+    // The address is derived, not typed: this is the sentence that replaces the domain field.
+    expect(text()).toContain('customer8.shipproven.com');
+    expect(domainFor('customer8')).toBe('customer8.shipproven.com');
+    expect(fixture.componentInstance.repoName).toBe('sp-customer-customer8');
+    // The name the console will use everywhere afterwards, shown before it is committed to.
+    expect(fixture.componentInstance.clusterName).toBe('sp-customer8-gke');
+    expect(text()).toContain('sp-customer8-gke');
+  });
+
+  it('says what the wait is for: every phase, in order, with a duration and a total', () => {
+    const shown = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.ph .t')).map(
+      (n) => (n.textContent || '').trim(),
+    );
+    // The SAME five names the progress screen uses, from the same constant.
+    expect(shown).toEqual(PHASES.map((p) => p.name));
+    expect(text()).toContain('about ' + TOTAL_MINUTES + ' minutes');
+    expect(text()).toContain('~' + PHASES[0].minutes + ' min');
+    // And the promise that makes closing the tab safe.
+    expect(text()).toContain('You do not need to watch');
+  });
 
   it('registers the customer BEFORE queueing the build', () => {
     const calls: string[] = [];
@@ -57,17 +91,19 @@ describe('ClusterSetupComponent', () => {
       return of(clusterNamed('sp-customer8-gke'));
     });
 
-    fill('customer8', 'customer8.shipproven.com');
+    fill('customer8');
     fixture.componentInstance.submit();
 
     expect(calls).toEqual(['customer', 'cluster']);
+    // The domain is the derived one, not anything the customer typed.
+    expect(api.create).toHaveBeenCalledWith({ customer: 'customer8', domain: 'customer8.shipproven.com' });
   });
 
   it('navigates to the new cluster so the customer watches it build', () => {
     api.registerCustomer.and.returnValue(of({ customer: { slug: 'customer8' }, existed: false }));
     api.create.and.returnValue(of(clusterNamed('sp-customer8-gke')));
 
-    fill('customer8', 'customer8.shipproven.com');
+    fill('customer8');
     fixture.componentInstance.submit();
 
     expect(router.navigate).toHaveBeenCalledWith(['/clusters', 'sp-customer8-gke']);
@@ -84,7 +120,7 @@ describe('ClusterSetupComponent', () => {
       })),
     );
 
-    fill('customer8', 'customer8.shipproven.com');
+    fill('customer8');
     fixture.componentInstance.submit();
 
     const c = fixture.componentInstance;
@@ -96,10 +132,18 @@ describe('ClusterSetupComponent', () => {
   it('does not queue a build when registering the customer fails', () => {
     api.registerCustomer.and.returnValue(throwError(() => ({ error: { error: 'customer8 is already registered' } })));
 
-    fill('customer8', 'customer8.shipproven.com');
+    fill('customer8');
     fixture.componentInstance.submit();
 
     expect(api.create).not.toHaveBeenCalled();
     expect(fixture.componentInstance.error).toContain('already registered');
+  });
+
+  it('will not submit an empty name', () => {
+    fill('   ');
+    fixture.componentInstance.submit();
+
+    expect(api.registerCustomer).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.error).toContain('name');
   });
 });
