@@ -39,6 +39,12 @@ export interface Phase {
   name: string;
   /** The pipeline step ids, in order — `pipeline.yaml` is the source, and this is the grouping of it. */
   steps: string[];
+  /**
+   * What the phase costs, in minutes, as measured on real builds. Shown BEFORE the build starts (the
+   * setup screen) because a wait with a shape is a wait a person will tolerate, and shown nowhere
+   * afterwards: a running build reports what it did, not what it estimated.
+   */
+  minutes: number;
 }
 
 /**
@@ -48,12 +54,28 @@ export interface Phase {
  * here instead of vanishing from the screen.
  */
 export const PHASES: Phase[] = [
-  { key: 'foundations', name: 'Preparing the foundations', steps: ['00', '10'] },
-  { key: 'platform', name: 'Bringing up the platform', steps: ['20', '22', '70', '60', '65'] },
-  { key: 'databases', name: 'Creating your databases', steps: ['25', '78', '31', '24'] },
-  { key: 'services', name: 'Starting your services', steps: ['26', '75', '80', '85', '87'] },
-  { key: 'prove', name: 'Proving it all works', steps: ['88', '89', '90'] },
+  { key: 'foundations', name: 'Preparing the foundations', steps: ['00', '10'], minutes: 6 },
+  { key: 'platform', name: 'Bringing up the platform', steps: ['20', '22', '70', '60', '65'], minutes: 12 },
+  { key: 'databases', name: 'Creating your databases', steps: ['25', '78', '31', '24'], minutes: 7 },
+  { key: 'services', name: 'Starting your services', steps: ['26', '75', '80', '85', '87'], minutes: 10 },
+  { key: 'prove', name: 'Proving it all works', steps: ['88', '89', '90'], minutes: 5 },
 ];
+
+/** The whole build, as the setup screen promises it. */
+export const TOTAL_MINUTES: number = PHASES.reduce((all, p) => all + p.minutes, 0);
+
+/**
+ * clusterNameFor and domainFor are the two derivations the customer is SHOWN rather than asked for.
+ * The project id, its number and the reserved address are the build's output — a customer cannot know
+ * them — and the address follows from the name, so a field for it only invited an error.
+ */
+export function clusterNameFor(customer: string): string {
+  return customer ? 'sp-' + customer + '-gke' : 'sp-…-gke';
+}
+
+export function domainFor(customer: string): string {
+  return customer ? customer + '.shipproven.com' : '….shipproven.com';
+}
 
 /** Every step id, in build order. The pipeline's order, not alphabetical: a customer reads it downwards. */
 export const PHASE_STEPS: string[] = PHASES.reduce<string[]>((all, p) => all.concat(p.steps), []);
