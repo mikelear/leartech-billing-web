@@ -87,6 +87,18 @@ describe('ReviewComponent', () => {
     expect(component.dueToday()).toBe('£0.00');
   });
 
+  it('maps a rejected promotion code reason to inline copy by the input', () => {
+    const { component, api } = setup({ plan: 'payg' });
+    api.createOrder.and.returnValue(throwError(() => ({ error: { error: 'promo_invalid', reason: 'expired' } })));
+    component.ngOnInit();
+    component.promo = 'SP-OLD1-CODE';
+    component.confirm();
+
+    expect(component.busy).toBeFalse();
+    expect(component.promoError).toBe('This promotion code has expired.');
+    expect(component.error).toBe('');
+  });
+
   it('surfaces a create error without navigating', () => {
     const { component, router, api } = setup({ plan: 'payg' });
     api.createOrder.and.returnValue(throwError(() => ({ error: { error: 'conflict' } })));

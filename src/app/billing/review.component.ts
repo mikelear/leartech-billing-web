@@ -62,7 +62,7 @@ import { BillingApiService, Order, PayResponse } from './billing-api.service';
         <div class="panel summary">
           <h2>Summary</h2>
           <div class="line"><span class="k">{{ planName() }}</span><span>{{ listPrice() }}</span></div>
-          <div class="promo-chip" *ngIf="promo.trim()">🎁 Promotion <b>{{ promo.trim() }}</b> applied</div>
+          <div class="promo-chip" *ngIf="promo.trim()">🎁 Promotion <b>{{ promo.trim() }}</b> applied<span class="chip-note"> · single-use</span></div>
           <div class="line disc" *ngIf="promo.trim()"><span class="k">Promotion credit</span><span>−{{ listPrice() }}</span></div>
           <div class="tot"><span>Due today</span><span data-testid="due">{{ dueToday() }}</span></div>
 
@@ -226,7 +226,37 @@ export class ReviewComponent implements OnInit {
 
   private fail(e: unknown): void {
     this.busy = false;
-    const err = e as { error?: { error?: string }; message?: string };
+    const err = e as { error?: { error?: string; reason?: string }; message?: string; status?: number };
+    // A rejected promotion code answers 409 {error: promo_invalid, reason} — the
+    // machine reason maps to copy beside the input, where the fix is.
+    if (err?.error?.error === 'promo_invalid') {
+      this.promoError = promoReasonCopy(err.error.reason);
+      this.error = '';
+      return;
+    }
     this.error = err?.error?.error || err?.message || 'Something went wrong. Please try again.';
+  }
+}
+
+// promoReasonCopy maps subscription-api's machine reasons to customer copy. The
+// input keeps focus so the code can be fixed in place.
+export function promoReasonCopy(reason: string | undefined): string {
+  switch (reason) {
+    case 'expired':
+      return 'This promotion code has expired.';
+    case 'not_yet_valid':
+      return 'This promotion code is not active yet.';
+    case 'already_redeemed':
+      return 'This promotion code has already been used.';
+    case 'not_assigned':
+      return 'This promotion code was issued to a different account.';
+    case 'exhausted':
+      return 'This promotion code has reached its limit.';
+    case 'inactive':
+      return 'This promotion code is no longer available.';
+    case 'unknown':
+      return "We don't recognise that promotion code.";
+    default:
+      return 'That promotion code could not be applied.';
   }
 }
