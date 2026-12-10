@@ -28,11 +28,11 @@ const NOW = new Date('2026-12-01T14:10:00Z').getTime();
 
 describe('phases', () => {
   /**
-   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 19 steps; this is that list in
+   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 21 steps; this is that list in
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
-  it('groups exactly the pipeline\'s nineteen steps, once each, in build order', () => {
+  it('groups exactly the pipeline\'s twenty-one steps, once each, in build order', () => {
     // THE IDS ARE NAMES (leartech-cluster-api#41). They were '00'…'90' ten apart, which read as sections and
     // never carried the order — 60 and 65 run after 70 — so the number was a label that looked like an order.
     // Build order, which is what the screen renders, not the order they happen to be declared in.
@@ -41,10 +41,11 @@ describe('phases', () => {
       'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities',
       'worlds', 'databases', 'derive-secrets', 'cnpg-roles',
       'hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads',
+      'customer-forge-gitops', 'register-forge',
       'verify-oidc', 'verify-login', 'confidence',
     ]);
-    expect(PHASE_STEPS.length).toBe(19);
-    expect(new Set(PHASE_STEPS).size).toBe(19);
+    expect(PHASE_STEPS.length).toBe(21);
+    expect(new Set(PHASE_STEPS).size).toBe(21);
     expect(PHASES.length).toBe(5);
     // Every phase has work in it: an empty phase is a row on the screen that can never light up.
     PHASES.forEach((p) => expect(p.steps.length).toBeGreaterThan(0));
@@ -84,7 +85,7 @@ describe('phases', () => {
       const p = progressFor({ status: 'ready' });
       expect(p.settledPhases).toBe(PHASES.length);
       expect(p.currentPhase).toBe(-1);
-      expect(p.stepsDone).toBe(19);
+      expect(p.stepsDone).toBe(21);
     });
 
     it('points at the named step while provisioning', () => {
@@ -198,10 +199,11 @@ describe('phases', () => {
       expect(f!.faultNote).toContain('nothing is needed from you');
     });
 
-    it('says 18 of 19 for that row, because the message names the step', () => {
+    it('says 20 of 21 for that row, because the message names the step', () => {
       const p = progressFor(row({ status: 'failed', message: KILLED }));
-      expect(p.stepsDone).toBe(18);
-      expect(p.stepsTotal).toBe(19);
+      // 20 of 21: `confidence` is the LAST step, so a failure there is the twentieth settled.
+      expect(p.stepsDone).toBe(20);
+      expect(p.stepsTotal).toBe(21);
       expect(p.settledPhases).toBe(4);
     });
 

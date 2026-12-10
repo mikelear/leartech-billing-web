@@ -120,8 +120,8 @@ describe('ClusterDetailComponent', () => {
     expect(failed?.textContent).toContain('killed for memory');
     expect(failed?.textContent).toContain('built and running');
     expect(failed?.textContent).toContain('OOMKilled · exit 137 · 2Gi limit');
-    expect(failed?.textContent).toContain('step confidence of 19');
-    expect(el.querySelector('.barline .num')?.textContent).toContain('18 of 19');
+    expect(failed?.textContent).toContain('step confidence of 21');
+    expect(el.querySelector('.barline .num')?.textContent).toContain('20 of 21');
     expect(el.querySelector('.barline .num')?.textContent).toContain('stopped');
   });
 
