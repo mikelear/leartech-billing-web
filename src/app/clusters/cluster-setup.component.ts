@@ -1,8 +1,8 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 
-import { ClusterApiService } from './cluster-api.service';
+import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
 import { PHASES, TOTAL_MINUTES, clusterNameFor, domainFor } from './phases';
 
 /**
@@ -93,14 +93,32 @@ import { PHASES, TOTAL_MINUTES, clusterNameFor, domainFor } from './phases';
   `,
   styleUrls: ['./clusters.scss'],
 })
-export class ClusterSetupComponent {
+export class ClusterSetupComponent implements OnInit {
   private api = inject(ClusterApiService);
+  private subs = inject(SubscriptionApiService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
 
   customer = '';
   busy = false;
   error = '';
+  /** The order whose subscription this build consumes (the credit's orderId). */
+  orderId = '';
+
+  ngOnInit(): void {
+    this.subs
+      .listUnbound()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          const credit = (r.items || [])[0];
+          this.orderId = credit?.orderId || '';
+        },
+        error: () => {
+          this.orderId = '';
+        },
+      });
+  }
 
   readonly phases = PHASES;
   readonly totalMinutes = TOTAL_MINUTES;
@@ -160,7 +178,7 @@ export class ClusterSetupComponent {
 
   private createCluster(name: string): void {
     this.api
-      .create({ customer: name, domain: domainFor(name) })
+      .create({ customer: name, domain: domainFor(name), orderId: this.orderId })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => this.router.navigate(['/clusters', res.cluster.clusterName]),

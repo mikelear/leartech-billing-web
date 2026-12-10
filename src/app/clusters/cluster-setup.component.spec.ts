@@ -5,7 +5,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 
 import { ClusterSetupComponent } from './cluster-setup.component';
-import { ClusterApiService } from './cluster-api.service';
+import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
 import { Cluster, PHASES, TOTAL_MINUTES, domainFor } from './phases';
 
 /**
@@ -33,7 +33,10 @@ describe('ClusterSetupComponent', () => {
     TestBed.configureTestingModule({
       declarations: [ClusterSetupComponent],
       imports: [FormsModule, RouterTestingModule],
-      providers: [{ provide: ClusterApiService, useValue: api }],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
+      ],
     });
     fixture = TestBed.createComponent(ClusterSetupComponent);
     router = TestBed.inject(Router);
@@ -96,7 +99,7 @@ describe('ClusterSetupComponent', () => {
 
     expect(calls).toEqual(['customer', 'cluster']);
     // The domain is the derived one, not anything the customer typed.
-    expect(api.create).toHaveBeenCalledWith({ customer: 'customer8', domain: 'customer8.shipproven.com' });
+    expect(api.create).toHaveBeenCalledWith({ customer: 'customer8', domain: 'customer8.shipproven.com', orderId: 'order-9' });
   });
 
   it('navigates to the new cluster so the customer watches it build', () => {
@@ -145,5 +148,30 @@ describe('ClusterSetupComponent', () => {
 
     expect(api.registerCustomer).not.toHaveBeenCalled();
     expect(fixture.componentInstance.error).toContain('name');
+  });
+});
+
+// The build consumes the credit: the create carries the unbound subscription's
+// orderId so the bind names this cluster on that order's subscription.
+describe('ClusterSetupComponent binds the credit', () => {
+  it('passes the unbound order id on create', () => {
+    const api = {
+      registerCustomer: () => of({ customer: { slug: 'acme' }, existed: false }),
+      create: jasmine.createSpy('create').and.returnValue(of({ cluster: { clusterName: 'sp-acme-gke' } })),
+    };
+    TestBed.configureTestingModule({
+      imports: [FormsModule, RouterTestingModule],
+      declarations: [ClusterSetupComponent],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClusterSetupComponent);
+    fixture.detectChanges(); // ngOnInit loads the credit
+    const comp = fixture.componentInstance;
+    comp.customer = 'acme';
+    comp.submit();
+    expect(api.create).toHaveBeenCalledWith({ customer: 'acme', domain: 'acme.shipproven.com', orderId: 'order-9' });
   });
 });

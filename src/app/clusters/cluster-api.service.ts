@@ -113,7 +113,7 @@ export class ClusterApiService {
    * 202, not 201: what succeeded is the REQUEST — a row and a job — and a 201 would claim a cluster
    * that has no project, no repo and no Argo yet.
    */
-  create(req: { customer: string; domain: string }): Observable<{ cluster: Cluster }> {
+  create(req: { customer: string; domain: string; orderId?: string }): Observable<{ cluster: Cluster }> {
     return this.http.post<{ cluster: Cluster }>(`${this.base()}/clusters`, req);
   }
 }
