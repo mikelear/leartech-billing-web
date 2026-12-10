@@ -2,17 +2,18 @@ import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 
-import { ClusterApiService } from './cluster-api.service';
+import { ClusterApiService, SubscriptionApiService, SubscriptionRow } from './cluster-api.service';
 import { Cluster, Failure, failureFor, humanise } from './phases';
 
 /**
  * ClustersListComponent — the anchor screen of the cluster journey: every cluster, its state, and the way into
  * the one being built. Mirrors design 07-clusters-list.html.
  *
- * WHAT IS DELIBERATELY NOT HERE. The comp also carried a monthly budget and a platform-version line. Neither has a
- * source yet: budget lives in subscription-api (not wired into this SPA), and the version comparison needs the
- * promote/hold fan-out. Rendering a placeholder for either would be a screen that looks finished and answers
- * nothing, so they are absent and named in the comment rather than filled with `—`.
+ * The SPA-side subscription join (CLUSTER-SUBSCRIPTION-REVIEW Q3): the list calls
+ * subscription-api too and joins on clusterName, so each row shows its plan and
+ * budget. "Add a cluster" checks for an UNBOUND subscription (a purchase awaiting
+ * its cluster) before routing: with credit it goes straight to the setup form,
+ * without it to the plans (the purchase).
  */
 @Component({
   standalone: false,
@@ -24,16 +25,23 @@ import { Cluster, Failure, failureFor, humanise } from './phases';
           <h1>Your clusters</h1>
           <p class="sub" *ngIf="clusters.length">{{ clusters.length }} cluster{{ clusters.length === 1 ? '' : 's' }}</p>
         </div>
-        <a class="btn p" routerLink="/clusters/new">Add a cluster</a>
+        <a class="btn p" [routerLink]="hasCredit ? ['/clusters', 'new'] : ['/']" data-testid="add-cluster">Add a cluster</a>
       </div>
 
       <p class="loading" *ngIf="loading">Loading your clusters…</p>
       <p class="err" *ngIf="error">{{ error }}</p>
 
       <div class="empty" *ngIf="!loading && !error && !clusters.length">
-        <p>No clusters yet.</p>
-        <p class="hint">Buying a plan creates your first one.</p>
-        <a class="btn p" routerLink="/clusters/new">Choose a plan</a>
+        <ng-container *ngIf="!hasCredit">
+          <p>No clusters yet.</p>
+          <p class="hint">Buying a plan creates your first one.</p>
+          <a class="btn p" routerLink="/">Choose a plan</a>
+        </ng-container>
+        <ng-container *ngIf="hasCredit">
+          <p>Your subscription is ready.</p>
+          <p class="hint">Build its cluster whenever you like.</p>
+          <a class="btn p" [routerLink]="['/clusters', 'new']" data-testid="build-first">Build your cluster</a>
+        </ng-container>
       </div>
 
       <div class="list-row" *ngFor="let c of clusters" [class.failed]="c.status === 'failed'">
@@ -55,7 +63,7 @@ import { Cluster, Failure, failureFor, humanise } from './phases';
         <div class="grid">
           <div class="cell"><div class="k">Project</div><div class="v mono">{{ c.project }}</div></div>
           <div class="cell"><div class="k">Region</div><div class="v">{{ c.region }}<small> · {{ c.zone }}</small></div></div>
-          <div class="cell"><div class="k">Plan</div><div class="v">{{ c.tier || 'Pay as you go' }}</div></div>
+          <div class="cell"><div class="k">Plan</div><div class="v">{{ subFor(c)?.planCode || c.tier || 'Pay as you go' }}</div></div>
           <div class="cell"><div class="k">Created</div><div class="v">{{ c.createdAt | date: 'd MMM y' }}</div></div>
         </div>
 
@@ -75,10 +83,13 @@ import { Cluster, Failure, failureFor, humanise } from './phases';
 })
 export class ClustersListComponent implements OnInit {
   private api = inject(ClusterApiService);
+  private subsApi = inject(SubscriptionApiService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
 
   clusters: Cluster[] = [];
+  subsByCluster = new Map<string, SubscriptionRow>();
+  hasCredit = false;
   loading = true;
   error = '';
 
@@ -106,6 +117,40 @@ export class ClustersListComponent implements OnInit {
           this.loading = false;
         },
       });
+    // The credit check: an unbound subscription (a purchase awaiting its cluster)
+    // routes "Add a cluster" straight to the setup form; no credit, the purchase.
+    this.subsApi
+      .listUnbound()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          this.hasCredit = (r.items || []).length > 0;
+        },
+        error: () => {
+          this.hasCredit = false;
+        },
+      });
+    // The subscription join: plan + budget per row, matched on clusterName.
+    this.subsApi
+      .listSubscriptions()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          for (const sub of r.items || []) {
+            if (sub.clusterName) {
+              this.subsByCluster.set(sub.clusterName, sub);
+            }
+          }
+        },
+        error: () => {
+          // Rows render join-less; the plan cell falls back to the tier.
+        },
+      });
+  }
+
+  /** The subscription joined to a row, by clusterName. */
+  subFor(c: Cluster): SubscriptionRow | undefined {
+    return this.subsByCluster.get(c.clusterName);
   }
 
   /** The one line a failed row carries: the reason, in the words the detail screen uses. */

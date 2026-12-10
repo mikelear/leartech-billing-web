@@ -22,6 +22,43 @@ export interface ClusterDetail {
 }
 
 /**
+ * The subscription row as subscription-api returns it (the fields the join uses).
+ */
+export interface SubscriptionRow {
+  id: string;
+  clusterName: string;
+  planCode?: string;
+  status: string;
+  boundAt?: string;
+  orderId?: string;
+}
+
+/**
+ * SubscriptionApiService is the HTTP seam to leartech-subscription-api — the
+ * SPA-side join (CLUSTER-SUBSCRIPTION-REVIEW Q3): the clusters list calls BOTH
+ * services and joins on clusterName; "Add a cluster" checks for an unbound
+ * subscription before routing to the purchase.
+ */
+@Injectable({ providedIn: 'root' })
+export class SubscriptionApiService {
+  private http = inject(HttpClient);
+  private env = inject(EnvironmentService);
+
+  private base(): string {
+    const cfg = this.env.getEnvironment() as { subscriptionApi?: string };
+    return `${cfg.subscriptionApi || ''}/api/v1`;
+  }
+
+  listSubscriptions(): Observable<{ items: SubscriptionRow[] }> {
+    return this.http.get<{ items: SubscriptionRow[] }>(`${this.base()}/subscriptions`);
+  }
+
+  listUnbound(): Observable<{ items: SubscriptionRow[] }> {
+    return this.http.get<{ items: SubscriptionRow[] }>(`${this.base()}/subscriptions/unbound`);
+  }
+}
+
+/**
  * ClusterApiService is the HTTP seam to leartech-cluster-api.
  *
  * A SECOND BASE URL, not a second path on `api`. billing-api and cluster-api are separate services with separate
