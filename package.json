@@ -8,7 +8,8 @@
     "build": "ng build --configuration production",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false --code-coverage --browsers=ChromeHeadlessNoSandbox",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "check:phases": "node scripts/check-phases.mjs"
   },
   "dependencies": {
     "@angular/animations": "^20.0.0",
