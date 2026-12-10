@@ -3,7 +3,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 
 import { ClustersListComponent } from './clusters-list.component';
-import { ClusterApiService } from './cluster-api.service';
+import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
 import { Cluster, ClusterStatus } from './phases';
 
 function cluster(over: Partial<Cluster> = {}): Cluster {
@@ -39,7 +39,10 @@ describe('ClustersListComponent', () => {
     TestBed.configureTestingModule({
       imports: [RouterTestingModule],
       declarations: [ClustersListComponent],
-      providers: [{ provide: ClusterApiService, useValue: api }],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [] }), listSubscriptions: () => of({ items: [] }) } },
+      ],
     });
     fixture = TestBed.createComponent(ClustersListComponent);
     fixture.detectChanges();
@@ -98,5 +101,42 @@ describe('ClustersListComponent', () => {
     // Telling a customer they have no clusters when the service is down is worse than saying nothing worked.
     expect(el.querySelector('.err')?.textContent).toContain('could not be reached');
     expect(el.querySelector('.empty')).toBeNull();
+  });
+});
+
+// With credit (an unbound subscription), "Add a cluster" routes to the setup
+// form, and the empty state offers to build the first cluster.
+describe('ClustersListComponent credit routing', () => {
+  function setupWithCredit(clusters: Cluster[], unbound: unknown[]) {
+    const api = { list: () => of({ items: clusters }) };
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
+      declarations: [ClustersListComponent],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        {
+          provide: SubscriptionApiService,
+          useValue: { listUnbound: () => of({ items: unbound }), listSubscriptions: () => of({ items: [] }) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClustersListComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('routes Add a cluster to the setup form when credit exists', () => {
+    const el = setupWithCredit([], [{ id: 's1', clusterName: '' }]);
+    const add = el.querySelector('[data-testid="add-cluster"]') as HTMLAnchorElement;
+    expect(add.getAttribute('href')).toContain('/clusters/new');
+    const build = el.querySelector('[data-testid="build-first"]') as HTMLAnchorElement;
+    expect(build).toBeTruthy();
+  });
+
+  it('routes Add a cluster to the plans when no credit exists', () => {
+    const el = setupWithCredit([], []);
+    const add = el.querySelector('[data-testid="add-cluster"]') as HTMLAnchorElement;
+    expect(add.getAttribute('href')).toBe('/');
+    expect(el.querySelector('[data-testid="build-first"]')).toBeNull();
   });
 });

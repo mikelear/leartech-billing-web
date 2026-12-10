@@ -55,6 +55,9 @@ config:
   # clusterApi base URL for the console's cluster screens. Set per-cluster by the
   # gitops helmfile; empty here so a deploy that does not use the journey renders.
   clusterApi: ""
+  # subscriptionApi base URL (the SPA-side subscription join; the cluster↔subscription
+  # review's Q3 decision).
+  subscriptionApi: ""
   auth:
     clientId: frontend-services
     authority: ""
@@ -65,6 +68,7 @@ config:
     audiences:
       - leartech-billing-service
       - leartech-cluster-service
+      - leartech-subscription-service
   # THE CONTRACT, one entry per service this SPA calls: where it points, what
   # audience its token must carry, and the scope its API gates on. chartstd S14
   # fails the PR when a base URL here has no entry, or an entry's audience or
@@ -83,6 +87,12 @@ config:
       audience: leartech-cluster-service
       scopes:
         - leartechapi:cluster:write
+    subscription:
+      baseUrl: subscriptionApi
+      audience: leartech-subscription-service
+      scopes:
+        - leartechapi:subscriptions:read
+        - leartechapi:subscriptions:write
   # Stripe publishable key (pk_...) for the Payment Element on the review page. The
   # SECRET key never reaches the browser — only this public key. Set per-cluster.
   stripePublishableKey: ""
