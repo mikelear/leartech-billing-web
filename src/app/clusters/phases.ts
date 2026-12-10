@@ -64,7 +64,8 @@ export const PHASES: Phase[] = [
   { key: 'databases', name: 'Creating your databases',
     steps: ['worlds', 'databases', 'derive-secrets', 'cnpg-roles'], minutes: 7 },
   { key: 'services', name: 'Starting your services',
-    steps: ['hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads'], minutes: 10 },
+    steps: ['hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads',
+            'customer-forge-gitops', 'register-forge'], minutes: 13 },
   { key: 'prove', name: 'Proving it all works',
     steps: ['verify-oidc', 'verify-login', 'confidence'], minutes: 5 },
 ];
