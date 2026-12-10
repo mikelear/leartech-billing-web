@@ -63,7 +63,7 @@ import { Cluster, Failure, failureFor, humanise } from './phases';
         <div class="grid">
           <div class="cell"><div class="k">Project</div><div class="v mono">{{ c.project }}</div></div>
           <div class="cell"><div class="k">Region</div><div class="v">{{ c.region }}<small> · {{ c.zone }}</small></div></div>
-          <div class="cell"><div class="k">Plan</div><div class="v">{{ subFor(c)?.planCode || c.tier || 'Pay as you go' }}</div></div>
+          <div class="cell"><div class="k">Plan</div><div class="v">{{ subFor(c)?.planCode || c.tier || 'Pay as you go' }}<span class="promo-flag" *ngIf="subFor(c)?.promoCode"> · Promo</span></div></div>
           <div class="cell"><div class="k">Created</div><div class="v">{{ c.createdAt | date: 'd MMM y' }}</div></div>
         </div>
 

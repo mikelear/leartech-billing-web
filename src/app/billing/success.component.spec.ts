@@ -38,10 +38,12 @@ describe('SuccessComponent', () => {
     expect(el.textContent).toContain('Your subscription is active');
   });
 
-  it('manage and add-another navigate', () => {
+  it('manage navigates and the primary CTA is the build link', () => {
     component.manage();
     expect(router.navigate).toHaveBeenCalledWith(['/manage']);
-    component.addAnother();
-    expect(router.navigate).toHaveBeenCalledWith(['/']);
+    const el: HTMLElement = fixture.nativeElement;
+    const build = el.querySelector('[data-testid="build-cluster"]') as HTMLAnchorElement;
+    expect(build).toBeTruthy();
+    expect(build.textContent?.trim()).toBe('Build your cluster');
   });
 });

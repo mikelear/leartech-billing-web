@@ -17,8 +17,11 @@ import { BillingApiService, Order } from './billing-api.service';
       <div class="panel" *ngIf="orders.length; else empty">
         <div class="order-row" *ngFor="let o of orders" [attr.data-testid]="'order-' + o.clusterName">
           <div>
-            <div class="oc">{{ o.clusterName }}</div>
-            <div class="om">{{ planName(o.planCode) }}</div>
+            <div class="oc">{{ o.clusterName || 'No cluster yet' }}</div>
+            <div class="om">
+              {{ planName(o.planCode) }}
+              <span class="promo-flag" *ngIf="o.promoCode"> · Promo {{ o.promoCode }}</span>
+            </div>
           </div>
           <span class="status" [class.paid]="o.status === 'paid' || o.status === 'active'">{{ o.status }}</span>
         </div>
