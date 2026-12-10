@@ -33,12 +33,15 @@ describe('phases', () => {
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
   it('groups exactly the pipeline\'s nineteen steps, once each, in build order', () => {
+    // THE IDS ARE NAMES (leartech-cluster-api#41). They were '00'…'90' ten apart, which read as sections and
+    // never carried the order — 60 and 65 run after 70 — so the number was a label that looked like an order.
+    // Build order, which is what the screen renders, not the order they happen to be declared in.
     expect(PHASE_STEPS).toEqual([
-      '00', '10',
-      '20', '22', '70', '60', '65',
-      '25', '78', '31', '24',
-      '26', '75', '80', '85', '87',
-      '88', '89', '90',
+      'crds', 'namespaces',
+      'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities',
+      'worlds', 'databases', 'derive-secrets', 'cnpg-roles',
+      'hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads',
+      'verify-oidc', 'verify-login', 'confidence',
     ]);
     expect(PHASE_STEPS.length).toBe(19);
     expect(new Set(PHASE_STEPS).size).toBe(19);
@@ -48,22 +51,23 @@ describe('phases', () => {
   });
 
   it('finds a step\'s phase, and -1 for an id it does not know', () => {
-    expect(phaseOfStep('00')).toBe(0);
-    expect(phaseOfStep('20')).toBe(1);
-    expect(phaseOfStep('31')).toBe(2);
-    expect(phaseOfStep('26')).toBe(3);
-    expect(phaseOfStep('90')).toBe(4);
+    expect(phaseOfStep('crds')).toBe(0);
+    expect(phaseOfStep('argo')).toBe(1);
+    expect(phaseOfStep('derive-secrets')).toBe(2);
+    expect(phaseOfStep('hook-jobs')).toBe(3);
+    expect(phaseOfStep('confidence')).toBe(4);
     // An ungrouped id is NOT silently given a phase: the caller falls back to the phase it is already on.
-    expect(phaseOfStep('99')).toBe(-1);
+    expect(phaseOfStep('no-such-step')).toBe(-1);
   });
 
   it('reads a step id out of the producer\'s message, and refuses to guess', () => {
-    expect(stepIdFromMessage('step 26: running provisioning jobs')).toBe('26');
-    expect(stepIdFromMessage('78 creating databases')).toBe('78');
-    expect(stepIdFromMessage('Step 90 confidence')).toBe('90');
+    expect(stepIdFromMessage('step hook-jobs: running provisioning jobs')).toBe('hook-jobs');
+    expect(stepIdFromMessage('step restart-workloads: restarting')).toBe('restart-workloads');
+    // Case-insensitive, and the name must be one the pipeline declares.
+    expect(stepIdFromMessage('Step Confidence: the estate suites')).toBe('confidence');
     // No id, an unknown id, or no message at all: null, so the screen falls back rather than inventing a step.
     expect(stepIdFromMessage('creating the repo, deploy key and config/')).toBeNull();
-    expect(stepIdFromMessage('step 99 not a real step')).toBeNull();
+    expect(stepIdFromMessage('step no-such-step not a real step')).toBeNull();
     expect(stepIdFromMessage('')).toBeNull();
     expect(stepIdFromMessage(undefined)).toBeNull();
   });
@@ -84,11 +88,11 @@ describe('phases', () => {
     });
 
     it('points at the named step while provisioning', () => {
-      const p = progressFor({ status: 'provisioning', message: 'step 31 deriving connection strings' });
-      expect(phaseOfStep('31')).toBe(2);
+      const p = progressFor({ status: 'provisioning', message: 'step derive-secrets deriving connection strings' });
+      expect(phaseOfStep('derive-secrets')).toBe(2);
       expect(p.currentPhase).toBe(2);
       expect(p.settledPhases).toBe(2);
-      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('31'));
+      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('derive-secrets'));
     });
 
     it('starts at the first phase when the message names no step', () => {
@@ -98,10 +102,10 @@ describe('phases', () => {
     });
 
     it('stops where the failure says, not at the end', () => {
-      const p = progressFor({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' });
+      const p = progressFor({ status: 'failed', message: 'step verify-oidc verify-oidc-clients exited non-zero' });
       expect(p.currentPhase).toBe(-1);
       expect(p.settledPhases).toBe(4);
-      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('88'));
+      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('verify-oidc'));
     });
 
     it('does not claim a phase for a failure with no named step', () => {
@@ -117,8 +121,8 @@ describe('phases', () => {
      * whether the BUILD is moving. Both, or the screen is either dead-looking or dishonest.
      */
     it('shows the producer\'s own sentence, and falls back to the status when there is none', () => {
-      expect(tickerFor(row({ message: 'step 31 deriving connection strings' }), NOW).label).toBe(
-        'step 31 deriving connection strings',
+      expect(tickerFor(row({ message: 'step derive-secrets deriving connection strings' }), NOW).label).toBe(
+        'step derive-secrets deriving connection strings',
       );
       expect(tickerFor(row({ message: '' }), NOW).label).toBe('Building.');
       expect(tickerFor(row({ status: 'requested', message: '' }), NOW).label).toContain('Queued');
@@ -179,7 +183,7 @@ describe('phases', () => {
   describe('failureFor', () => {
     // customer8's step 90, exactly as cluster-api now writes it.
     const KILLED =
-      'step 90 — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)';
+      'step confidence — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)';
 
     it('leads with the kill, names the limits, and does not blame the customer', () => {
       const f = failureFor(row({ status: 'failed', message: KILLED }));
@@ -190,7 +194,7 @@ describe('phases', () => {
       expect(f!.headline).toContain('killed for memory');
       expect(f!.headline).toContain('built and running');
       expect(f!.meta).toBe('OOMKilled · exit 137 · 2Gi limit');
-      expect(f!.stepId).toBe('90');
+      expect(f!.stepId).toBe('confidence');
       expect(f!.faultNote).toContain('nothing is needed from you');
     });
 

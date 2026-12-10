@@ -63,15 +63,15 @@ describe('ClustersListComponent', () => {
   });
 
   it('shows the build line only for a cluster that is still going', () => {
-    setup([cluster({ status: 'provisioning', message: 'step 31 deriving connection strings' })]);
-    expect(el.querySelector('.who .msg')?.textContent).toContain('step 31');
+    setup([cluster({ status: 'provisioning', message: 'step derive-secrets deriving connection strings' })]);
+    expect(el.querySelector('.who .msg')?.textContent).toContain('derive-secrets');
     expect(el.querySelector('.who .ago')?.textContent).toContain('ago');
   });
 
   it('names the failure on the row rather than hiding it behind a click', () => {
-    setup([cluster({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' })]);
-    expect(el.querySelector('.why')?.textContent).toContain('step 88');
-    expect(el.querySelector('.st')?.textContent).toContain('Stopped at 88');
+    setup([cluster({ status: 'failed', message: 'step verify-oidc verify-oidc-clients exited non-zero' })]);
+    expect(el.querySelector('.why')?.textContent).toContain('verify-oidc');
+    expect(el.querySelector('.st')?.textContent).toContain('Stopped at verify-oidc');
     expect(el.querySelector('.list-row')?.classList).toContain('failed');
     // A failed cluster is NOT styled as a panel: `.failed` is the status, `.failnote` is the panel. This is the
     // bug this test found — the chip carried `chip failed`, and a bare `.failed` rule restyled it.
@@ -82,13 +82,13 @@ describe('ClustersListComponent', () => {
     setup([
       cluster({
         status: 'failed',
-        message: 'step 90 — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)',
+        message: 'step confidence — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)',
       }),
     ]);
     const why = el.querySelector('.why')?.textContent || '';
     expect(why).toContain('killed for memory');
     expect(why).toContain('nothing is needed from you');
-    expect(el.querySelector('.st')?.textContent).toContain('Stopped at 90');
+    expect(el.querySelector('.st')?.textContent).toContain('Stopped at confidence');
     expect(el.querySelector('.list-row a.btn')?.textContent).toContain('What happened');
   });
 
