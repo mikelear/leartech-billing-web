@@ -13,19 +13,19 @@ import { ActivatedRoute, Router } from '@angular/router';
     <div class="wrap narrow" data-testid="success-page">
       <div class="check">✓</div>
       <h1>Your subscription is active</h1>
-      <p class="sub">All set. We're setting up your cluster now.</p>
+      <p class="sub">All set. Your cluster is ready to build whenever you are.</p>
 
       <div class="panel">
         <div class="row"><span class="k">Plan</span><span class="v">{{ planName() }}</span></div>
         <div class="row"><span class="k">Cluster</span><span class="v">{{ cluster || 'Named during setup' }}</span></div>
         <div class="row" *ngIf="promo"><span class="k">Promotion</span><span class="v"><span class="promo-tag">{{ promo }}</span></span></div>
-        <div class="row"><span class="k">Status</span><span class="v">Active · provisioning</span></div>
-        <div class="prov"><span>⟳</span> Your cluster is being provisioned — we'll email you when it's ready.</div>
+        <div class="row"><span class="k">Status</span><span class="v">Active</span></div>
+        <div class="prov"><span>⟳</span> Build your cluster when you're ready — we'll email you when it's up.</div>
       </div>
 
       <div class="btns">
         <button class="btn btn-ghost" (click)="manage()">Manage subscriptions</button>
-        <button class="btn btn-primary" (click)="addAnother()">Add another cluster</button>
+        <a class="btn btn-primary" routerLink="/clusters/new" data-testid="build-cluster">Build your cluster</a>
       </div>
     </div>
   `,
@@ -54,7 +54,4 @@ export class SuccessComponent implements OnInit {
     this.router.navigate(['/manage']);
   }
 
-  addAnother(): void {
-    this.router.navigate(['/']);
-  }
 }

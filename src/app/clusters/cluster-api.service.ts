@@ -31,6 +31,7 @@ export interface SubscriptionRow {
   status: string;
   boundAt?: string;
   orderId?: string;
+  promoCode?: string;
 }
 
 /**
