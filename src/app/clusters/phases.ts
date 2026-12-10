@@ -53,12 +53,20 @@ export interface Phase {
  * leartech-cluster-api, and `PHASE_STEPS` is asserted to be exactly that list, so a step added there fails a test
  * here instead of vanishing from the screen.
  */
+// A STEP IS A NAME. The ids below are the pipeline's own (`pipeline.yaml` in leartech-cluster-api), and they
+// used to be `00`…`90` ten apart — which read as sections and never carried the order (60 and 65 run after
+// 70). A name is what a person greps in a row, a log and a PR, and `npm run check:phases` asserts this list is
+// exactly the pipeline's steps.
 export const PHASES: Phase[] = [
-  { key: 'foundations', name: 'Preparing the foundations', steps: ['00', '10'], minutes: 6 },
-  { key: 'platform', name: 'Bringing up the platform', steps: ['20', '22', '70', '60', '65'], minutes: 12 },
-  { key: 'databases', name: 'Creating your databases', steps: ['25', '78', '31', '24'], minutes: 7 },
-  { key: 'services', name: 'Starting your services', steps: ['26', '75', '80', '85', '87'], minutes: 10 },
-  { key: 'prove', name: 'Proving it all works', steps: ['88', '89', '90'], minutes: 5 },
+  { key: 'foundations', name: 'Preparing the foundations', steps: ['crds', 'namespaces'], minutes: 6 },
+  { key: 'platform', name: 'Bringing up the platform',
+    steps: ['argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities'], minutes: 12 },
+  { key: 'databases', name: 'Creating your databases',
+    steps: ['worlds', 'databases', 'derive-secrets', 'cnpg-roles'], minutes: 7 },
+  { key: 'services', name: 'Starting your services',
+    steps: ['hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads'], minutes: 10 },
+  { key: 'prove', name: 'Proving it all works',
+    steps: ['verify-oidc', 'verify-login', 'confidence'], minutes: 5 },
 ];
 
 /** The whole build, as the setup screen promises it. */
@@ -86,7 +94,7 @@ export function phaseOfStep(stepId: string): number {
 }
 
 /**
- * stepIdFromMessage pulls a pipeline step id out of the free-text `message` the provisioner writes, when there is
+ * stepIdFromMessage pulls a pipeline step NAME out of the free-text `message` the provisioner writes, when there is
  * one. Deliberately conservative: an unrecognised message yields null and the screen falls back to the phase,
  * rather than guessing a step and appearing to know something it does not.
  */
@@ -94,8 +102,13 @@ export function stepIdFromMessage(message: string | undefined): string | null {
   if (!message) {
     return null;
   }
-  const m = /(?:^|\bstep\s+)(\d\d)\b/i.exec(message);
-  const id = m ? m[1] : null;
+  // A STEP IS A NAME (`step argo: bringing up the platform`), so the reader takes the word after `step` and
+  // checks it against the pipeline's own ids. A name it does not know yields null, which is the honest
+  // answer: the screen then falls back to the phase rather than guessing a position.
+  // `\bstep` matches at the start of the string as well as after a space, so no `^|` alternative is needed —
+  // and the `^|` form was a real bug: with it, `^` matched FIRST and the group captured the word "step".
+  const m = /\bstep\s+([a-z][a-z0-9-]*)\b/i.exec(message);
+  const id = m ? m[1].toLowerCase() : null;
   return id && PHASE_STEPS.indexOf(id) >= 0 ? id : null;
 }
 

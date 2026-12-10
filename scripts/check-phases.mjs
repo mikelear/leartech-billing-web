@@ -56,7 +56,9 @@ function pipelineIds(yaml) {
     }
     if (inSteps && /^[a-z]/.test(line)) inSteps = false;
     if (!inSteps) continue;
-    const m = /^\s+-\s+id:\s*"?([0-9]{2})"?\s*$/.exec(line);
+    // AN ID IS A NAME (`argo`, from leartech-cluster-api#41). It used to be two digits, ten apart, and the
+    // gaps were read as sections even though the numbers never carried the order.
+    const m = /^\s+-\s+id:\s*"?([a-z][a-z0-9-]*)"?\s*$/.exec(line);
     if (m) ids.push(m[1]);
   }
   return ids;
@@ -67,12 +69,16 @@ function consolePhases(ts) {
   const seen = [];
   const block = /export const PHASES: Phase\[\] = \[([\s\S]*?)\n\];/.exec(ts);
   if (!block) fail.push(`${PHASES_TS} has no \`export const PHASES: Phase[] = [\` block`);
+  // A PHASE MAY SPAN LINES (key on one, steps on the next), so the key is remembered rather than read off the
+  // same line — the first version of this counted one-line phases only and reported "2 phases" for five.
+  let key = '';
   for (const line of (block ? block[1] : '').split('\n')) {
-    const key = /key:\s*'([^']+)'/.exec(line);
+    const k = /key:\s*'([^']+)'/.exec(line);
+    if (k) key = k[1];
     const steps = /steps:\s*\[([^\]]*)\]/.exec(line);
     if (!steps) continue;
-    const ids = [...steps[1].matchAll(/'([0-9]{2})'/g)].map((m) => m[1]);
-    for (const id of ids) seen.push({ id, phase: key ? key[1] : '(no key)' });
+    const ids = [...steps[1].matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1]);
+    for (const id of ids) seen.push({ id, phase: key || '(no key)' });
   }
   return seen;
 }

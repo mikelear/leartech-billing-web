@@ -26,7 +26,7 @@ function detail(over: Partial<Cluster> = {}): ClusterDetail {
     domain: 'acme.shipproven.com',
     staticIp: '34.74.46.253',
     status: 'provisioning',
-    message: 'step 31 deriving connection strings',
+    message: 'step derive-secrets deriving connection strings',
     createdAt: new Date(now - 14 * 60_000).toISOString(),
     updatedAt: new Date(now - 5_000).toISOString(),
     ...over,
@@ -74,7 +74,7 @@ describe('ClusterDetailComponent', () => {
 
     expect(el.querySelector('h1')?.textContent).toContain('sp-acme-gke');
     // The producer's sentence, verbatim — not a status word standing in for it.
-    expect(el.querySelector('.ticker .what')?.textContent).toContain('step 31 deriving connection strings');
+    expect(el.querySelector('.ticker .what')?.textContent).toContain('step derive-secrets deriving connection strings');
     // The phase the named step belongs to is the one expanded, and it is marked `now`.
     const now = el.querySelector('.phase.now');
     expect(now?.textContent).toContain('Creating your databases');
@@ -85,7 +85,7 @@ describe('ClusterDetailComponent', () => {
     setup(detail());
     // DERIVED, not hardcoded: the count is the step's index in the pipeline order, and a grouping change should
     // move this number rather than break the test.
-    const expected = PHASE_STEPS.indexOf('31');
+    const expected = PHASE_STEPS.indexOf('derive-secrets');
     expect(el.querySelector('.barline .num')?.textContent).toContain(expected + ' of ' + PHASE_STEPS.length);
   });
 
@@ -96,15 +96,15 @@ describe('ClusterDetailComponent', () => {
   });
 
   it('leads with the reason, and says whose problem it is', () => {
-    setup(detail({ status: 'failed', message: 'step 88 verify-oidc-clients exited non-zero' }));
+    setup(detail({ status: 'failed', message: 'step verify-oidc verify-oidc-clients exited non-zero' }));
     // `.fail`, not `.failed`: the chip carries `class="chip failed"`, so a bare `.failed` selector matched the
     // chip — which is exactly how the two got confused in the stylesheet as well.
     const failed = el.querySelector('.fail');
     // The producer's own line is kept when the screen cannot classify it: better than swallowing it.
-    expect(failed?.textContent).toContain('step 88');
+    expect(failed?.textContent).toContain('verify-oidc');
     expect(failed?.textContent).toContain('nothing is needed from you');
     // The chip names the step, not a status word: "Needs attention" told a customer nothing.
-    expect(el.querySelector('.chip')?.textContent).toContain('Stopped at 88');
+    expect(el.querySelector('.chip')?.textContent).toContain('Stopped at verify-oidc');
     // A stopped build leads with the reason, so the running ticker is gone.
     expect(el.querySelector('.ticker')).toBeNull();
   });
@@ -113,14 +113,14 @@ describe('ClusterDetailComponent', () => {
     setup(
       detail({
         status: 'failed',
-        message: 'step 90 — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)',
+        message: 'step confidence — the build was killed for memory: it exceeded its 2Gi limit (OOMKilled, exit 137)',
       }),
     );
     const failed = el.querySelector('.fail');
     expect(failed?.textContent).toContain('killed for memory');
     expect(failed?.textContent).toContain('built and running');
     expect(failed?.textContent).toContain('OOMKilled · exit 137 · 2Gi limit');
-    expect(failed?.textContent).toContain('step 90 of 19');
+    expect(failed?.textContent).toContain('step confidence of 19');
     expect(el.querySelector('.barline .num')?.textContent).toContain('18 of 19');
     expect(el.querySelector('.barline .num')?.textContent).toContain('stopped');
   });
