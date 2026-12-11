@@ -373,3 +373,63 @@ export function failureFor(c: Pick<Cluster, 'status' | 'message'>): Failure | nu
       'ask you to retry something we cannot explain.',
   };
 }
+
+/**
+ * THE FIRST THIRD OF A BUILD, which the screen did not model.
+ *
+ * A build is two halves: the PROVISIONER (project, billing, APIs, terraform, DNS, the repo — seven stages, about
+ * fifteen minutes) and then the BOOTSTRAP (the 21 steps). The screen counted only the second half, so for the
+ * first third of every build it said "0 of 21" while a great deal was happening — measured on sp-customer14,
+ * where the row was on `stage 5b/7: RBAC` and the screen showed zero of twenty-one.
+ *
+ * TWO MEASURES, NEVER BLENDED. Before the first step, the only true statement is "stage 2 of 7 of preparing the
+ * foundations". After it, the only true statement is "6 of 21 steps". A screen that adds them up is inventing a
+ * denominator, which is what the old one did with three at once.
+ */
+export interface Stage {
+  /** The stage number, as the provisioner prints it ("2"). */
+  id: string;
+  /** What it is out of ("7"). Empty when the producer did not say, which the screen renders honestly. */
+  of: string;
+  /** The human half — "project, billing, APIs, state bucket". */
+  label: string;
+}
+
+/**
+ * stageOfMessage reads a stage out of the row's line, when the row carries one.
+ *
+ * TWO SHAPES, both produced by cluster-api's `feedback.StageBegan`:
+ *
+ *   the build is at stage 2/7: project, billing, APIs, state bucket     (before any step has begun)
+ *   step argo: stage 5b/7: RBAC — who the person who just logged in IS   (inside a step)
+ *
+ * The `of` and the `label` come from the EVENT, so there is no list here to go stale — the console never has to
+ * know how many stages a build has, which is the property the step list cannot have (it is a grouping, and it
+ * must be checked against the pipeline; see `npm run check:phases`).
+ */
+export function stageOfMessage(message: string | undefined): Stage | null {
+  if (!message) {
+    return null;
+  }
+  const m = /\bstage\s+([0-9]+[a-z]?)\s*\/\s*([0-9]+)\s*:?\s*([^\n]*)$/i.exec(message);
+  if (!m) {
+    return null;
+  }
+  return { id: m[1], of: m[2], label: (m[3] || '').trim() };
+}
+
+/**
+ * A step name the console does not RECOGNISE is still worth showing verbatim: a silent reset to "0 of 21" is how
+ * a working build looked stalled. This returns the producer's own sentence when it names a step the grouping does
+ * not know, and null when the message is one the screen can place.
+ */
+export function unknownStepLine(message: string | undefined): string | null {
+  if (!message) {
+    return null;
+  }
+  const m = /\bstep\s+([a-z0-9][a-z0-9-]*)\b/i.exec(message);
+  if (!m) {
+    return null;
+  }
+  return PHASE_STEPS.indexOf(m[1].toLowerCase()) >= 0 ? null : message.trim();
+}

@@ -5,6 +5,8 @@ import {
   STALE_AFTER_MS,
   failureFor,
   humanise,
+  stageOfMessage,
+  unknownStepLine,
   isSettled,
   phaseOfStep,
   progressFor,
@@ -245,6 +247,54 @@ describe('phases', () => {
         expect(f!.why.length).toBeGreaterThan(20);
         expect(f!.faultNote.length).toBeGreaterThan(5);
       }
+    });
+  });
+
+  /**
+   * THE FIRST HALF OF A BUILD, as a model rather than a phrase. These are the shapes a real row carried on
+   * sp-customer14, where the screen said "0 of 21" while the build was on stage 5b/7.
+   */
+  describe('stageOfMessage', () => {
+    it('reads the stage before any step has begun', () => {
+      const s = stageOfMessage('the build is at stage 2/7: project, billing, APIs, state bucket');
+      expect(s).toEqual({ id: '2', of: '7', label: 'project, billing, APIs, state bucket' });
+    });
+
+    it('reads a stage INSIDE a step, with the sub-stage suffix', () => {
+      const s = stageOfMessage('step argo: stage 5b/7: RBAC — who the person who just logged in IS');
+      expect(s).toEqual({ id: '5b', of: '7', label: 'RBAC — who the person who just logged in IS' });
+    });
+
+    it('has nothing to say about a message with no stage', () => {
+      expect(stageOfMessage('the build has started: creating the project')).toBeNull();
+      expect(stageOfMessage('')).toBeNull();
+      expect(stageOfMessage(undefined)).toBeNull();
+    });
+
+    it('carries its own total, so the console needs no list of stages', () => {
+      // This is the property the STEP list cannot have (it is a grouping, checked against the pipeline). A stage's
+      // denominator comes from the producer, so there is nothing here to go stale.
+      expect(stageOfMessage('the build is at stage 3/9: something new')!.of).toBe('9');
+    });
+  });
+
+  /**
+   * A STEP NAME THE CONSOLE DOES NOT KNOW is shown verbatim rather than swallowed. A silent reset to "0 of 21" is
+   * exactly how a working build looked stalled on sp-customer14.
+   */
+  describe('unknownStepLine', () => {
+    it('returns the producer sentence when the step is not in the grouping', () => {
+      expect(unknownStepLine('step parameters: stage 5b/7: RBAC')).toContain('step parameters');
+    });
+
+    it('says nothing when the step IS one the console groups', () => {
+      expect(unknownStepLine('step argo: stage 5b/7: RBAC')).toBeNull();
+      expect(unknownStepLine('step confidence: the estate suites')).toBeNull();
+    });
+
+    it('says nothing when the message names no step at all', () => {
+      expect(unknownStepLine('the build has started')).toBeNull();
+      expect(unknownStepLine('')).toBeNull();
     });
   });
 

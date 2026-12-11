@@ -125,6 +125,35 @@ describe('ClusterDetailComponent', () => {
     expect(el.querySelector('.barline .num')?.textContent).toContain('stopped');
   });
 
+  it('shows the provisioner stage instead of "0 of 21" while the build is in its first half', () => {
+    setup(detail({ status: 'provisioning', message: 'the build is at stage 2/7: project, billing, APIs, state bucket' }));
+    const num = el.querySelector('.barline .num')?.textContent || '';
+    // THE FIRST THIRD OF A BUILD. Measured on sp-customer14: the row was on stage 5b/7 and the screen said
+    // "0 of 21", which reads as a stalled build.
+    expect(num).toContain('stage 2 of 7');
+    expect(num).toContain('project, billing, APIs, state bucket');
+    expect(num).toContain('preparing');
+    expect(num).not.toContain('0 of 21');
+  });
+
+  it('counts the stage into the bar, so fifteen minutes of work is not 0%', () => {
+    setup(detail({ status: 'provisioning', message: 'the build is at stage 4/7: terraform apply' }));
+    const fill = el.querySelector('.barline .fill') as HTMLElement;
+    expect(parseInt(fill.style.width || '0', 10)).toBeGreaterThan(40);
+  });
+
+  it('shows a step name it does not know verbatim rather than resetting to zero', () => {
+    setup(detail({ status: 'provisioning', message: 'step parameters: stage 5b/7: RBAC' }));
+    const unknown = el.querySelector('.unknown')?.textContent || '';
+    expect(unknown).toContain('does not know');
+    expect(unknown).toContain('step parameters');
+  });
+
+  it('shows no unknown-name panel for a step the console groups', () => {
+    setup(detail({ status: 'provisioning', message: 'step argo: stage 5b/7: RBAC' }));
+    expect(el.querySelector('.unknown')).toBeNull();
+  });
+
   it('marks a settled cluster done, with no stale warning however old the row', () => {
     setup(detail({ status: 'ready', message: '', updatedAt: new Date(Date.now() - 86_400_000).toISOString() }));
     expect(el.querySelector('.chip')?.textContent).toContain('Ready');
