@@ -116,4 +116,9 @@ export class ClusterApiService {
   create(req: { customer: string; domain: string; orderId?: string }): Observable<{ cluster: Cluster }> {
     return this.http.post<{ cluster: Cluster }>(`${this.base()}/clusters`, req);
   }
+
+  /** Retry a FAILED build (the server refuses any other status). */
+  retry(name: string): Observable<Cluster> {
+    return this.http.post<Cluster>(`${this.base()}/clusters/${encodeURIComponent(name)}/retry`, {});
+  }
 }

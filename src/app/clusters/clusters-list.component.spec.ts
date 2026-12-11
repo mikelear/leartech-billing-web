@@ -89,7 +89,7 @@ describe('ClustersListComponent', () => {
     expect(why).toContain('killed for memory');
     expect(why).toContain('nothing is needed from you');
     expect(el.querySelector('.st')?.textContent).toContain('Stopped at confidence');
-    expect(el.querySelector('.list-row a.btn')?.textContent).toContain('What happened');
+    expect(el.querySelector('.list-row a.btn.g')?.textContent).toContain('What happened');
   });
 
   it('distinguishes "you have no clusters" from "we could not load them"', () => {
@@ -138,5 +138,53 @@ describe('ClustersListComponent credit routing', () => {
     const add = el.querySelector('[data-testid="add-cluster"]') as HTMLAnchorElement;
     expect(add.getAttribute('href')).toBe('/');
     expect(el.querySelector('[data-testid="build-first"]')).toBeNull();
+  });
+});
+
+// A FAILED row offers Retry build; clicking it calls the retry endpoint.
+describe('ClustersListComponent retry', () => {
+  it('a failed row shows the Retry build button and calls retry on click', () => {
+    const api = {
+      list: () => of({ items: [cluster({ status: 'failed' })] }),
+      retry: jasmine.createSpy('retry').and.returnValue(of({})),
+    };
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
+      declarations: [ClustersListComponent],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [] }), listSubscriptions: () => of({ items: [] }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClustersListComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const btn = el.querySelector('[data-testid="retry-build"]') as HTMLElement;
+    expect(btn).withContext('the retry button renders on a failed row').toBeTruthy();
+    const comp = fixture.componentInstance;
+    let reloaded = false;
+    (comp as unknown as { reload: () => void }).reload = () => (reloaded = true);
+    btn.click();
+    expect(api.retry).toHaveBeenCalledWith('sp-acme-gke');
+    expect(reloaded).withContext('the list reloads after a successful retry').toBeTrue();
+  });
+
+  it('a ready row shows no retry button', () => {
+    const api = {
+      list: () => of({ items: [cluster()] }),
+      retry: jasmine.createSpy('retry'),
+    };
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
+      declarations: [ClustersListComponent],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [] }), listSubscriptions: () => of({ items: [] }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClustersListComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="retry-build"]')).toBeNull();
   });
 });

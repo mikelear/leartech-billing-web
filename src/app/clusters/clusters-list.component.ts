@@ -50,6 +50,7 @@ import { Cluster, Failure, failureFor, humanise } from './phases';
           <span class="dom">{{ c.domain }}</span>
           <span class="st" [ngClass]="c.status">{{ chipLabel(c) }}</span>
           <span class="spacer"></span>
+          <a *ngIf="c.status === 'failed'" class="btn p s" (click)="retry(c.clusterName)" data-testid="retry-build">Retry build</a>
           <a class="btn g s" [routerLink]="['/clusters', c.clusterName]">
             {{ c.status === 'ready' ? 'Open' : c.status === 'failed' ? 'What happened' : 'Watch' }}
           </a>
@@ -151,6 +152,21 @@ export class ClustersListComponent implements OnInit {
   /** The subscription joined to a row, by clusterName. */
   subFor(c: Cluster): SubscriptionRow | undefined {
     return this.subsByCluster.get(c.clusterName);
+  }
+
+  /** Retry a FAILED build: the row returns to provisioning and the list reloads. */
+  retry(name: string): void {
+    this.api.retry(name).subscribe({
+      next: () => this.reload(),
+      error: (e) => {
+        this.error = e?.error?.error || 'Could not retry the build. Try again shortly.';
+      },
+    });
+  }
+
+  /** The page reload after a retry — a seam so tests need not reload the karma context. */
+  protected reload(): void {
+    window.location.reload();
   }
 
   /** The one line a failed row carries: the reason, in the words the detail screen uses. */
