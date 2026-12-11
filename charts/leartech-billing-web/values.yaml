@@ -1,21 +1,17 @@
 replicaCount: 1
-
 image:
-  repository: ghcr.io/mikelear/leartech-billing-web
-  tag: 0.1.0
+  repository: us-central1-docker.pkg.dev/product-first/oci/leartech-billing-web
+  tag: 0.0.24
   pullPolicy: IfNotPresent
-
 service:
   name: leartech-billing-web
   type: ClusterIP
   port: 80
   externalPort: 80
-
 ingress:
   annotations: {}
   pathType: ImplementationSpecific
   labels: {}
-
 jxRequirements:
   ingress:
     annotations: {}
@@ -29,12 +25,9 @@ jxRequirements:
       enabled: false
       production: false
       secretName: ""
-
 knativeDeploy: false
-
 gateway:
   enabled: false
-
 resources:
   requests:
     cpu: 50m
@@ -42,10 +35,8 @@ resources:
   limits:
     cpu: 100m
     memory: 128Mi
-
 jx:
   releasedByJX: true
-
 # Runtime config served at /assets/api.conf.json. Per-cluster values set api +
 # authority in the sp-control umbrella.
 config:
@@ -66,9 +57,9 @@ config:
     # frontend-services client must ALLOW it or Hydra refuses the audience at
     # /oauth2/authorize, before any API is reached.
     audiences:
-      - leartech-billing-service
-      - leartech-cluster-service
-      - leartech-subscription-service
+    - leartech-billing-service
+    - leartech-cluster-service
+    - leartech-subscription-service
   # THE CONTRACT, one entry per service this SPA calls: where it points, what
   # audience its token must carry, and the scope its API gates on. chartstd S14
   # fails the PR when a base URL here has no entry, or an entry's audience or
@@ -78,21 +69,21 @@ config:
       baseUrl: api
       audience: leartech-billing-service
       scopes:
-        - leartechapi:billing:read
-        - leartechapi:billing:write
-        - leartechapi:subscriptions:read
-        - leartechapi:subscriptions:write
+      - leartechapi:billing:read
+      - leartechapi:billing:write
+      - leartechapi:subscriptions:read
+      - leartechapi:subscriptions:write
     cluster:
       baseUrl: clusterApi
       audience: leartech-cluster-service
       scopes:
-        - leartechapi:cluster:write
+      - leartechapi:cluster:write
     subscription:
       baseUrl: subscriptionApi
       audience: leartech-subscription-service
       scopes:
-        - leartechapi:subscriptions:read
-        - leartechapi:subscriptions:write
+      - leartechapi:subscriptions:read
+      - leartechapi:subscriptions:write
   # Stripe publishable key (pk_...) for the Payment Element on the review page. The
   # SECRET key never reaches the browser — only this public key. Set per-cluster.
   stripePublishableKey: ""
