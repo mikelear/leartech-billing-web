@@ -16,8 +16,11 @@ import {
   progressFor,
   Failure,
   failureFor,
+  Stage,
+  stageOfMessage,
   stepIdFromMessage,
   tickerFor,
+  unknownStepLine,
 } from './phases';
 
 /**
@@ -66,6 +69,13 @@ import {
         <p class="stalenote" *ngIf="ticker.stale">{{ ticker.staleNote }}</p>
 
         <!-- THE REASON LEADS: what happened, whose it is, and which step it stopped at. -->
+        <!-- A NAME THE CONSOLE DOES NOT KNOW, SHOWN VERBATIM. The producer named a step the grouping has
+             not got; saying so is honest, and resetting the page to zero is not. -->
+        <div class="unknown" *ngIf="unknownLine as u">
+          <b>This build is on a step this console does not know yet.</b>
+          <div class="mono">{{ u }}</div>
+        </div>
+
         <div class="fail" *ngIf="failure as f" [ngClass]="f.fault">
           <div class="fh">{{ f.headline }}</div>
           <p class="fwhy">{{ f.why }}</p>
@@ -77,9 +87,19 @@ import {
           <p class="fault"><b>{{ f.faultNote }}</b></p>
         </div>
 
+        <!-- TWO MEASURES, NEVER BLENDED. Before the first step the only true statement is the provisioner's
+             stage; after it, the steps. The old screen showed "0 of 21" for the whole first third of a build,
+             which is how a working build looked stalled (sp-customer14). -->
         <div class="barline" *ngIf="c.status !== 'requested'">
           <div class="track"><div class="fill" [style.width.%]="pct"></div></div>
-          <div class="num"><b>{{ progress.stepsDone }} of {{ progress.stepsTotal }}</b> steps · {{ pctLabel }}</div>
+          <div class="num">
+            <ng-container *ngIf="stage as st; else stepsLine">
+              <b>{{ stageLine(st) }}</b> · {{ pctLabel }}
+            </ng-container>
+            <ng-template #stepsLine>
+              <b>{{ progress.stepsDone }} of {{ progress.stepsTotal }}</b> steps · {{ pctLabel }}
+            </ng-template>
+          </div>
         </div>
 
         <div class="phases">
@@ -218,7 +238,36 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     return !!this.cluster && !isSettled(this.cluster.status);
   }
 
+  /** The provisioner's stage, while the build is still in its first half and the row names one. */
+  get stage(): Stage | null {
+    if (!this.cluster || this.progress.stepsDone > 0 || this.cluster.status !== 'provisioning') {
+      return null;
+    }
+    return stageOfMessage(this.cluster.message);
+  }
+
+  /** The producer's sentence, when it names a step the console cannot place. */
+  get unknownLine(): string | null {
+    if (!this.cluster || !this.running) {
+      return null;
+    }
+    return unknownStepLine(this.cluster.message);
+  }
+
+  /** "stage 2 of 7 — project, billing, APIs, state bucket", or just the label when no total was named. */
+  stageLine(s: Stage): string {
+    const of = s.of ? 'stage ' + s.id + ' of ' + s.of : 'stage ' + s.id;
+    return s.label ? of + ' — ' + s.label : of;
+  }
+
   get pct(): number {
+    // THE STAGE IS THE PROGRESS BEFORE THE FIRST STEP. A bar that reads 0% for fifteen minutes of real work is
+    // the thing this screen exists to prevent.
+    if (this.stage?.of) {
+      const of = Number(this.stage.of);
+      const at = Number(this.stage.id.replace(/[^0-9]/g, ''));
+      return of > 0 && Number.isFinite(at) ? Math.round((at / of) * 100) : 0;
+    }
     return this.progress.stepsTotal ? Math.round((this.progress.stepsDone / this.progress.stepsTotal) * 100) : 0;
   }
 
@@ -229,7 +278,8 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     if (this.cluster?.status === 'failed') {
       return 'stopped';
     }
-    return 'in progress';
+    // The first phase is the provisioner's own work; "in progress" would sit next to a stage rather than a step.
+    return this.stage ? 'preparing' : 'in progress';
   }
 
   statusLabel(s: string): string {

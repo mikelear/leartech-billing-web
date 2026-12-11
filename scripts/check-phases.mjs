@@ -113,4 +113,20 @@ if (fail.length) {
   console.error(`\n${fail.length} disagreement(s): the console's phases are not the build's steps`);
   process.exit(1);
 }
+// AND THE CONSOLE MUST NOT CARRY A LIST OF STAGES.
+//
+// The step grouping IS a list here, and `check:phases` is what keeps it honest — it is checked against
+// pipeline.yaml every run. A stage is different: the provisioner emits `{"kind":"stage","id":"2","of":"7",
+// "label":…}`, so the total and the label come from the EVENT and there is nothing to copy. A `STAGES` constant
+// in this file would be a copy of another repo's list, and a copy is what goes stale — the defect that produced
+// four parsing bugs in a week.
+//
+// So this asserts the ABSENCE of the copy: if somebody adds one, it has to go through a checked source instead.
+const withStages = readFileSync(PHASES_TS, 'utf8');
+if (/export\s+const\s+STAGES\b/.test(withStages)) {
+  fail.push(`${PHASES_TS} declares a STAGES list. A stage's id, total and label come from the emitted event, so a ` +
+    `list here is a copy of the producer's and will drift. Render them from stageOfMessage() instead.`);
+}
+
 console.log('\n  PASS  every pipeline step is grouped into exactly one phase, and no phase invents a step');
+console.log('  PASS  and there is no list of STAGES here: their total comes from the event, so nothing can go stale');
