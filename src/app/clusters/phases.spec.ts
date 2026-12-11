@@ -209,6 +209,26 @@ describe('phases', () => {
       expect(p.settledPhases).toBe(4);
     });
 
+    // customer16's row, exactly as cluster-api wrote it, with the failing step named and NO recognised cause.
+    const STOPPED =
+      'step hook-jobs — FAIL a cluster step failed — run-all.sh says which and how to resume (exit 1, at stage 7/7)';
+
+    it('names the step it stopped at instead of saying it has no reason', () => {
+      const f = failureFor(row({ status: 'failed', message: STOPPED }));
+      expect(f!.stepId).toBe('hook-jobs');
+      expect(f!.headline).toContain('hook-jobs');
+      expect(f!.headline).not.toContain('did not name a reason');
+      expect(f!.fault).toBe('us');
+      expect(f!.action).toBe('rerun');
+    });
+
+    it('still says it has no reason when the row names no step at all', () => {
+      const f = failureFor(row({ status: 'failed', message: 'FAIL a cluster step failed (exit 1)' }));
+      expect(f!.fault).toBe('unknown');
+      expect(f!.headline).toContain('did not name a reason');
+      expect(f!.action).toBe('wait');
+    });
+
     it('does not read a suite tally as a reason', () => {
       const f = failureFor(row({ status: 'failed', message: 'gateway PASS 2 FAIL 0 SKIP 5 (success=True)' }));
       expect(f!.fault).toBe('unknown');

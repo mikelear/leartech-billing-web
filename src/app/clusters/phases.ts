@@ -359,6 +359,26 @@ export function failureFor(c: Pick<Cluster, 'status' | 'message'>): Failure | nu
     };
   }
 
+  // A STEP IS A REASON. The row wrote `step hook-jobs — FAIL a cluster step failed — run-all.sh says which and
+  // how to resume`, and the console had the step in hand but fell through to "the row did not name a reason",
+  // which reads as "we do not know" when what we know is precisely WHERE. A step that failed stopped the build
+  // by design (the runner does not continue past a FAIL), so this is ours to rerun, from that step.
+  if (stepId) {
+    return {
+      killed: false,
+      stepId,
+      meta: '',
+      detail: msg.trim(),
+      fault: 'us',
+      action: 'rerun',
+      faultNote: 'Our fault, and nothing is needed from you.',
+      headline: 'The build stopped at "' + stepId + '"',
+      why:
+        'The build stops at the first step that fails rather than carrying on and failing later somewhere ' +
+        'that names neither. The FAIL line above is the reason; starting again resumes from this step.',
+    };
+  }
+
   return {
     killed: false,
     stepId,
