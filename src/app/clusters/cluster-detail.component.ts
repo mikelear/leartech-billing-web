@@ -2,7 +2,7 @@ import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core'
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { ClusterApiService } from './cluster-api.service';
+import { ClusterApiService, ClusterUrl, SubscriptionApiService, SubscriptionRow } from './cluster-api.service';
 import {
   Cluster,
   PHASES,
@@ -59,6 +59,70 @@ import {
             <span class="dot" *ngIf="running"></span>{{ chipLabel(c) }}
           </span>
         </div>
+
+        <!-- THE HANDOVER VIEW (design: cluster-handover Option A). A READY cluster is
+             live: what it serves, what that gives you, how you sign in. Reachable any
+             time — this is the standing truth about the cluster, not a one-time moment. -->
+        <div class="live" *ngIf="c.status === 'ready'">
+          <div class="livebanner">
+            <h2>Your cluster is live</h2>
+            <p>Everything below was created for you — what it serves, what that gives you, and how you sign in.</p>
+            <div class="livefacts">
+              <div class="lf"><span class="k">Domain</span><span class="v">{{ c.domain }}</span></div>
+              <div class="lf"><span class="k">Region</span><span class="v">{{ c.region }}</span></div>
+              <div class="lf"><span class="k">Plan</span><span class="v">{{ subFor(c)?.planCode || 'Pay as you go' }}{{ subFor(c)?.promoCode ? ' · Promo' : '' }}</span></div>
+              <div class="lf"><span class="k">Certificate</span><span class="v">auto-renewing</span></div>
+            </div>
+          </div>
+
+          <div class="livegrid">
+            <div>
+              <div class="livepanel">
+                <h3>Your services</h3>
+                <p class="urlnote" *ngIf="urlsError">{{ urlsError }}</p>
+                <div class="urlgroup" *ngFor="let g of urlGroups">
+                  <div class="g">{{ g.title }}</div>
+                  <div class="urlrow" *ngFor="let u of g.items">
+                    <a [href]="u.url" target="_blank" rel="noopener">{{ u.url }}</a>
+                    <button class="copy" *ngIf="u.url.endsWith('/hook')" (click)="copy(u.url)" title="Copy the webhook URL">⧉ copy</button>
+                  </div>
+                </div>
+                <p class="copied" *ngIf="copiedUrl">{{ copiedUrl }} copied — paste it into GitHub's webhook settings</p>
+              </div>
+
+              <div class="livepanel">
+                <h3>What this gives you</h3>
+                <div class="gives">
+                  <div class="give"><b>One sign-in</b><span>every dashboard, "Login via Ship Proven"</span></div>
+                  <div class="give"><b>GitOps deploys</b><span>Argo applies what merges</span></div>
+                  <div class="give"><b>Own forge + CI</b><span>git, PRs, pipelines wired in</span></div>
+                  <div class="give"><b>Auto TLS</b><span>wildcard cert, DNS-01, self-renewing</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="livepanel">
+                <h3>Your admin access</h3>
+                <div class="who">
+                  <span class="av">PA</span>
+                  <div>
+                    <div class="em">{{ adminEmail(c) }}</div>
+                    <div class="note">the one identity that signs in everywhere</div>
+                  </div>
+                </div>
+                <div class="pwrow">
+                  <div class="pw" [class.on]="revealed">{{ revealed ? password : '••••••••••••••••' }}</div>
+                  <button class="btn sm" (click)="reveal(c)" [disabled]="pwBusy">{{ pwBusy ? 'Rotating…' : 'Show password' }}</button>
+                </div>
+                <p class="pwnote" *ngIf="rotateNote">{{ rotateNote }}</p>
+                <p class="pwhint">Showing it rotates it first, so what you see is yours alone.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ng-container *ngIf="c.status !== 'ready'">
 
         <!-- THE TICKER runs while the build claims to be running; a stopped build leads with its reason. -->
         <div class="ticker" [class.quiet]="ticker.stale" *ngIf="!failure">
@@ -134,6 +198,7 @@ import {
           <span *ngIf="!running">Last update {{ updatedAgo }}</span>
           <a routerLink="/clusters">Back to clusters</a>
         </div>
+        </ng-container>
       </ng-container>
     </div>
   `,
@@ -141,6 +206,7 @@ import {
 })
 export class ClusterDetailComponent implements OnInit, OnDestroy {
   private api = inject(ClusterApiService);
+  private subs = inject(SubscriptionApiService);
   private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
 
@@ -161,6 +227,16 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
 
   /** "N ago" for the row, recomputed on the same tick rather than inside the template. */
   updatedAgo = '';
+
+  /** THE HANDOVER STATE (ready clusters only): the URL list, its error, the
+   *  subscription join, and the show-password flow. */
+  urlGroups: { title: string; items: ClusterUrl[] }[] = [];
+  urlsError = '';
+  subsByCluster = new Map<string, SubscriptionRow>();
+  revealed = false;
+  password = '';
+  rotateNote = '';
+  pwBusy = false;
 
   ngOnInit(): void {
     const name = this.route.snapshot.paramMap.get('clusterName') || '';
@@ -193,11 +269,16 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (d) => {
+          const wasReady = this.cluster?.status === 'ready';
           this.cluster = d.cluster;
           this.progress = progressFor(d.cluster);
           this.loading = false;
           this.error = '';
           this.tick();
+          if (d.cluster.status === 'ready' && !wasReady) {
+            this.loadUrls(d.cluster.clusterName);
+            this.loadSubs();
+          }
         },
         error: (e) => {
           this.loading = false;
@@ -366,4 +447,94 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
 
   /** The phase a failing step belongs to — used by the class helper above, kept here so it is obvious. */
   phaseOfStep = phaseOfStep;
+
+  // ── the handover view (ready clusters) ─────────────────────────────────
+
+  /** The URL list, grouped by intent. Loaded once the cluster is ready. */
+  private loadUrls(name: string): void {
+    this.api
+      .listUrls(name)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          const items = r.items || [];
+          const order: { key: string; title: string }[] = [
+            { key: 'console', title: 'Your console' },
+            { key: 'forge', title: 'Your forge & pipelines' },
+            { key: 'observability', title: 'Observability' },
+            { key: 'identity', title: 'Identity (SSO for all of the above)' },
+            { key: 'platform', title: 'Platform' },
+            { key: 'other', title: 'Other services' },
+          ];
+          this.urlGroups = order
+            .map((o) => ({ title: o.title, items: items.filter((u) => u.group === o.key) }))
+            .filter((g) => g.items.length > 0);
+          this.urlsError = '';
+        },
+        error: (e) => {
+          this.urlsError = e?.error?.error || "Could not load this cluster's services.";
+        },
+      });
+  }
+
+  /** The subscription join, for the Plan fact on the banner. */
+  private loadSubs(): void {
+    this.subs
+      .listSubscriptions()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          this.subsByCluster = new Map(
+            (r.items || []).filter((s) => s.clusterName).map((s) => [s.clusterName, s]),
+          );
+        },
+        error: () => {
+          // the banner falls back to 'Pay as you go'
+        },
+      });
+  }
+
+  /** The subscription joined to this cluster, by name. */
+  subFor(c: Cluster): SubscriptionRow | undefined {
+    return this.subsByCluster.get(c.clusterName);
+  }
+
+  /** The platform-admin identity: derived from the cluster's domain — the same
+   *  address the cluster seeds everywhere (config/domains.yaml). */
+  adminEmail(c: Cluster): string {
+    return 'platform-admin@' + c.domain;
+  }
+
+  /** Reveal = rotate first: the press sets a new password and shows it once. */
+  reveal(c: Cluster): void {
+    if (this.pwBusy) {
+      return;
+    }
+    this.pwBusy = true;
+    this.api
+      .rotateAdminPassword(c.clusterName)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          this.pwBusy = false;
+          this.password = r.password;
+          this.revealed = true;
+          this.rotateNote = 'This password was set the moment you pressed Show — the old one no longer works. Copy it now and store it somewhere safe.';
+        },
+        error: (e) => {
+          this.pwBusy = false;
+          this.rotateNote =
+            e?.error?.error || 'Password rotation is not wired for this cluster yet.';
+        },
+      });
+  }
+
+  /** The webhook URL last copied, so the screen confirms what went to the clipboard. */
+  copiedUrl = '';
+
+  /** Copy the webhook URL (the one URL a customer pastes elsewhere, not visits). */
+  copy(url: string): void {
+    void navigator.clipboard?.writeText(url);
+    this.copiedUrl = url;
+  }
 }

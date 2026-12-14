@@ -121,4 +121,21 @@ export class ClusterApiService {
   retry(name: string): Observable<Cluster> {
     return this.http.post<Cluster>(`${this.base()}/clusters/${encodeURIComponent(name)}/retry`, {});
   }
+
+  /** One service URL the cluster serves, derived from its platform repo. */
+  listUrls(name: string): Observable<{ items: ClusterUrl[] }> {
+    return this.http.get<{ items: ClusterUrl[] }>(`${this.base()}/clusters/${encodeURIComponent(name)}/urls`);
+  }
+
+  /** Rotate the platform-admin password (reveals it once). */
+  rotateAdminPassword(name: string): Observable<{ password: string }> {
+    return this.http.post<{ password: string }>(`${this.base()}/clusters/${encodeURIComponent(name)}/admin-password/rotate`, {});
+  }
+}
+
+/** One service URL a cluster serves, grouped console/forge/observability/identity. */
+export interface ClusterUrl {
+  name: string;
+  url: string;
+  group: string;
 }

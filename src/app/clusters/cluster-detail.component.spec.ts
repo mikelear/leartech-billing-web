@@ -4,7 +4,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 
 import { ClusterDetailComponent } from './cluster-detail.component';
-import { ClusterApiService, ClusterDetail } from './cluster-api.service';
+import { ClusterApiService, ClusterDetail, ClusterUrl, SubscriptionApiService, SubscriptionRow } from './cluster-api.service';
 import { Cluster, PHASE_STEPS } from './phases';
 
 /**
@@ -42,20 +42,54 @@ function detail(over: Partial<Cluster> = {}): ClusterDetail {
   };
 }
 
+/** The URL list the API returns for the handover view: one per group, plus the webhook. */
+function urls(over: Partial<ClusterUrl>[] = []): ClusterUrl[] {
+  const base: ClusterUrl[] = [
+    { name: 'sp-web', url: 'https://sp-web.acme.shipproven.com', group: 'console' },
+    { name: 'hook-jx', url: 'https://hook-jx.acme.shipproven.com/hook', group: 'forge' },
+    { name: 'grafana', url: 'https://grafana.acme.shipproven.com', group: 'observability' },
+  ];
+  return over.length ? over.map((u, i) => ({ ...base[i], ...u })) : base;
+}
+
 describe('ClusterDetailComponent', () => {
   let fixture: ComponentFixture<ClusterDetailComponent>;
   let el: HTMLElement;
+  let api: {
+    get: () => unknown;
+    list: () => unknown;
+    listUrls: jasmine.Spy;
+    rotateAdminPassword: jasmine.Spy;
+  };
+  let subs: { listSubscriptions: () => unknown };
 
-  function setup(res: ClusterDetail | Error): void {
-    const api = {
+  function setup(
+    res: ClusterDetail | Error,
+    opts: { urls?: ClusterUrl[]; urlsError?: string; subs?: SubscriptionRow[]; rotate?: string | { password: string } } = {},
+  ): void {
+    api = {
       get: () => (res instanceof Error ? throwError(() => ({ status: 404 })) : of(res)),
       list: () => of({ items: [] }),
+      listUrls: jasmine
+        .createSpy('listUrls')
+        .and.returnValue(
+          opts.urlsError ? throwError(() => ({ error: { error: opts.urlsError } })) : of({ items: opts.urls ?? urls() }),
+        ),
+      rotateAdminPassword: jasmine
+        .createSpy('rotateAdminPassword')
+        .and.returnValue(
+          typeof opts.rotate === 'string'
+            ? throwError(() => ({ error: { error: opts.rotate } }))
+            : of(opts.rotate ?? { password: 'fresh-secret-1' }),
+        ),
     };
+    subs = { listSubscriptions: () => of({ items: opts.subs ?? [] }) };
     TestBed.configureTestingModule({
       imports: [RouterTestingModule],
       declarations: [ClusterDetailComponent],
       providers: [
         { provide: ClusterApiService, useValue: api },
+        { provide: SubscriptionApiService, useValue: subs },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ clusterName: 'sp-acme-gke' }) } },
@@ -154,11 +188,70 @@ describe('ClusterDetailComponent', () => {
     expect(el.querySelector('.unknown')).toBeNull();
   });
 
-  it('marks a settled cluster done, with no stale warning however old the row', () => {
+  it('hands a settled cluster over to the live view, with no stale warning however old the row', () => {
     setup(detail({ status: 'ready', message: '', updatedAt: new Date(Date.now() - 86_400_000).toISOString() }));
     expect(el.querySelector('.chip')?.textContent).toContain('Ready');
     expect(el.querySelector('.stalenote')).toBeNull();
-    expect(el.querySelector('.barline .num')?.textContent).toContain('done');
+    // The build is over, so the provisioning progress bar is not the screen any more.
+    expect(el.querySelector('.barline')).toBeNull();
+    expect(el.querySelector('.live')?.textContent).toContain('Your cluster is live');
+  });
+
+  it('lists the cluster\'s services, grouped by what they are for, with the webhook path kept whole', () => {
+    setup(detail({ status: 'ready', message: '' }));
+    expect(api.listUrls).toHaveBeenCalledWith('sp-acme-gke');
+    const groups = Array.from(el.querySelectorAll('.urlgroup .g')).map((g) => g.textContent?.trim());
+    expect(groups).toEqual(['Your console', 'Your forge & pipelines', 'Observability']);
+    const links = Array.from(el.querySelectorAll('.urlrow a')).map((a) => a.getAttribute('href'));
+    expect(links).toContain('https://sp-web.acme.shipproven.com');
+    // The webhook route is pathPrefix /hook: the URL is the copyable one, path included.
+    expect(links).toContain('https://hook-jx.acme.shipproven.com/hook');
+  });
+
+  it('confirms the webhook URL it copied, naming where it goes', () => {
+    setup(detail({ status: 'ready', message: '' }));
+    const btn = el.querySelector('.urlrow button.copy') as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    // The clipboard is not there in a headless run: the confirmation is what the screen owes the customer.
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() }, configurable: true });
+    btn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.copied')?.textContent).toContain('https://hook-jx.acme.shipproven.com/hook copied');
+    expect(el.querySelector('.copied')?.textContent).toContain("GitHub's webhook settings");
+  });
+
+  it('names the one admin identity the cluster seeds, and the plan the subscription joined to it', () => {
+    setup(detail({ status: 'ready', message: '' }), {
+      subs: [{ id: 's1', clusterName: 'sp-acme-gke', planCode: 'enterprise', status: 'active', promoCode: 'SP-AAAA-BBBB' }],
+    });
+    expect(el.querySelector('.who .em')?.textContent).toContain('platform-admin@acme.shipproven.com');
+    const facts = el.querySelector('.livefacts')?.textContent || '';
+    expect(facts).toContain('enterprise');
+    expect(facts).toContain('Promo');
+  });
+
+  it('shows the password only after it rotates it, and says the old one is gone', () => {
+    setup(detail({ status: 'ready', message: '' }));
+    expect(el.querySelector('.pw')?.textContent).toContain('••••');
+    (el.querySelector('.pwrow .btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(api.rotateAdminPassword).toHaveBeenCalledWith('sp-acme-gke');
+    expect(el.querySelector('.pw')?.textContent).toContain('fresh-secret-1');
+    expect(el.querySelector('.pw')?.classList).toContain('on');
+    expect(el.querySelector('.pwnote')?.textContent).toContain('the old one no longer works');
+  });
+
+  it('says rotation is not wired yet rather than showing a password it does not have', () => {
+    setup(detail({ status: 'ready', message: '' }), { rotate: 'admin password rotation is not wired for this cluster yet' });
+    (el.querySelector('.pwrow .btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('.pw')?.textContent).not.toContain('fresh-secret-1');
+    expect(el.querySelector('.pwnote')?.textContent).toContain('not wired');
+  });
+
+  it('shows the URL error rather than an empty services panel when the list cannot be read', () => {
+    setup(detail({ status: 'ready', message: '' }), { urlsError: 'no platform repo for this cluster' });
+    expect(el.querySelector('.urlnote')?.textContent).toContain('no platform repo for this cluster');
   });
 
   it('says the build has gone quiet rather than looking frozen', () => {

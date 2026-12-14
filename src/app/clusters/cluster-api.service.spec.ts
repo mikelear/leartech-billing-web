@@ -50,4 +50,20 @@ describe('ClusterApiService', () => {
     // of user input rather than about a real case.
     http.expectOne('https://cluster.example/api/v1/clusters/a%2Fb').flush({});
   });
+
+  it('GETs the cluster\'s URL list from its own path, name encoded', () => {
+    configure({ clusterApi: 'https://cluster.example' });
+    service.listUrls('sp-acme-gke').subscribe();
+    expect(http.expectOne('https://cluster.example/api/v1/clusters/sp-acme-gke/urls').request.method).toBe('GET');
+  });
+
+  it('POSTs the admin-password rotation and returns the password the response carries', () => {
+    configure({ clusterApi: 'https://cluster.example' });
+    let got = '';
+    service.rotateAdminPassword('sp-acme-gke').subscribe((r) => (got = r.password));
+    const req = http.expectOne('https://cluster.example/api/v1/clusters/sp-acme-gke/admin-password/rotate');
+    expect(req.request.method).toBe('POST');
+    req.flush({ password: 'fresh-secret-1' });
+    expect(got).toBe('fresh-secret-1');
+  });
 });
