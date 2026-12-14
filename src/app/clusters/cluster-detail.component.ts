@@ -496,10 +496,11 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     return this.subsByCluster.get(c.clusterName);
   }
 
-  /** The platform-admin identity: derived from the cluster's domain — the same
-   *  address the cluster seeds everywhere (config/domains.yaml). */
+  /** The platform-admin identity the cluster's first-user step seeded: the
+   *  owner's address when the cluster was created with one, the generated
+   *  platform-admin@<domain> otherwise. */
   adminEmail(c: Cluster): string {
-    return 'platform-admin@' + c.domain;
+    return c.adminEmail || 'platform-admin@' + c.domain;
   }
 
   /** Email a one-time reset link to the platform-admin identity. The screen never

@@ -4,6 +4,8 @@ import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 
+import { UserContextService } from '@mikelear/leartech-common';
+
 import { ClusterSetupComponent } from './cluster-setup.component';
 import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
 import { Cluster, PHASES, TOTAL_MINUTES, domainFor } from './phases';
@@ -18,6 +20,9 @@ import { Cluster, PHASES, TOTAL_MINUTES, domainFor } from './phases';
  * `POST /customers` must happen BEFORE `POST /clusters`: the registry refuses a cluster whose customer it
  * does not know, and that 404 reads like a typo in the form.
  */
+/** The signed-in owner: their address is what the cluster's first admin is seeded with. */
+const userCtx = { getCurrentUser: () => ({ email: 'mike.lear@verrian.example' }) };
+
 describe('ClusterSetupComponent', () => {
   let fixture: ComponentFixture<ClusterSetupComponent>;
   let api: jasmine.SpyObj<ClusterApiService>;
@@ -35,6 +40,7 @@ describe('ClusterSetupComponent', () => {
       imports: [FormsModule, RouterTestingModule],
       providers: [
         { provide: ClusterApiService, useValue: api },
+        { provide: UserContextService, useValue: userCtx },
         { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
       ],
     });
@@ -99,7 +105,12 @@ describe('ClusterSetupComponent', () => {
 
     expect(calls).toEqual(['customer', 'cluster']);
     // The domain is the derived one, not anything the customer typed.
-    expect(api.create).toHaveBeenCalledWith({ customer: 'customer8', domain: 'customer8.shipproven.com', orderId: 'order-9' });
+    expect(api.create).toHaveBeenCalledWith({
+      customer: 'customer8',
+      domain: 'customer8.shipproven.com',
+      orderId: 'order-9',
+      adminEmail: 'mike.lear@verrian.example',
+    });
   });
 
   it('navigates to the new cluster so the customer watches it build', () => {
@@ -164,6 +175,7 @@ describe('ClusterSetupComponent binds the credit', () => {
       declarations: [ClusterSetupComponent],
       providers: [
         { provide: ClusterApiService, useValue: api },
+        { provide: UserContextService, useValue: userCtx },
         { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
       ],
     });
@@ -172,6 +184,11 @@ describe('ClusterSetupComponent binds the credit', () => {
     const comp = fixture.componentInstance;
     comp.customer = 'acme';
     comp.submit();
-    expect(api.create).toHaveBeenCalledWith({ customer: 'acme', domain: 'acme.shipproven.com', orderId: 'order-9' });
+    expect(api.create).toHaveBeenCalledWith({
+      customer: 'acme',
+      domain: 'acme.shipproven.com',
+      orderId: 'order-9',
+      adminEmail: 'mike.lear@verrian.example',
+    });
   });
 });
