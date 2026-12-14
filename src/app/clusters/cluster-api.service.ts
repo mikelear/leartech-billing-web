@@ -127,9 +127,12 @@ export class ClusterApiService {
     return this.http.get<{ items: ClusterUrl[] }>(`${this.base()}/clusters/${encodeURIComponent(name)}/urls`);
   }
 
-  /** Rotate the platform-admin password (reveals it once). */
-  rotateAdminPassword(name: string): Observable<{ password: string }> {
-    return this.http.post<{ password: string }>(`${this.base()}/clusters/${encodeURIComponent(name)}/admin-password/rotate`, {});
+  /** Ask the cluster to email a one-time reset link to its platform-admin. */
+  resetAdminPassword(name: string): Observable<{ email: string; sent: boolean }> {
+    return this.http.post<{ email: string; sent: boolean }>(
+      `${this.base()}/clusters/${encodeURIComponent(name)}/admin-password/reset`,
+      {},
+    );
   }
 }
 

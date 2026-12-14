@@ -59,13 +59,13 @@ describe('ClusterDetailComponent', () => {
     get: () => unknown;
     list: () => unknown;
     listUrls: jasmine.Spy;
-    rotateAdminPassword: jasmine.Spy;
+    resetAdminPassword: jasmine.Spy;
   };
   let subs: { listSubscriptions: () => unknown };
 
   function setup(
     res: ClusterDetail | Error,
-    opts: { urls?: ClusterUrl[]; urlsError?: string; subs?: SubscriptionRow[]; rotate?: string | { password: string } } = {},
+    opts: { urls?: ClusterUrl[]; urlsError?: string; subs?: SubscriptionRow[]; reset?: string | { email: string; sent: boolean } } = {},
   ): void {
     api = {
       get: () => (res instanceof Error ? throwError(() => ({ status: 404 })) : of(res)),
@@ -75,12 +75,12 @@ describe('ClusterDetailComponent', () => {
         .and.returnValue(
           opts.urlsError ? throwError(() => ({ error: { error: opts.urlsError } })) : of({ items: opts.urls ?? urls() }),
         ),
-      rotateAdminPassword: jasmine
-        .createSpy('rotateAdminPassword')
+      resetAdminPassword: jasmine
+        .createSpy('resetAdminPassword')
         .and.returnValue(
-          typeof opts.rotate === 'string'
-            ? throwError(() => ({ error: { error: opts.rotate } }))
-            : of(opts.rotate ?? { password: 'fresh-secret-1' }),
+          typeof opts.reset === 'string'
+            ? throwError(() => ({ error: { error: opts.reset } }))
+            : of(opts.reset ?? { email: 'platform-admin@acme.shipproven.com', sent: true }),
         ),
     };
     subs = { listSubscriptions: () => of({ items: opts.subs ?? [] }) };
@@ -230,23 +230,22 @@ describe('ClusterDetailComponent', () => {
     expect(facts).toContain('Promo');
   });
 
-  it('shows the password only after it rotates it, and says the old one is gone', () => {
+  it('emails a reset link and names the address it went to — no password is ever shown', () => {
     setup(detail({ status: 'ready', message: '' }));
-    expect(el.querySelector('.pw')?.textContent).toContain('••••');
+    expect(el.querySelector('.pw')).toBeNull();
     (el.querySelector('.pwrow .btn') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(api.rotateAdminPassword).toHaveBeenCalledWith('sp-acme-gke');
-    expect(el.querySelector('.pw')?.textContent).toContain('fresh-secret-1');
-    expect(el.querySelector('.pw')?.classList).toContain('on');
-    expect(el.querySelector('.pwnote')?.textContent).toContain('the old one no longer works');
+    expect(api.resetAdminPassword).toHaveBeenCalledWith('sp-acme-gke');
+    const note = el.querySelector('.pwnote')?.textContent || '';
+    expect(note).toContain('platform-admin@acme.shipproven.com');
+    expect(note).toContain('set a new password');
   });
 
-  it('says rotation is not wired yet rather than showing a password it does not have', () => {
-    setup(detail({ status: 'ready', message: '' }), { rotate: 'admin password rotation is not wired for this cluster yet' });
+  it('says the reset link could not be sent rather than claiming it was', () => {
+    setup(detail({ status: 'ready', message: '' }), { reset: 'could not ask the cluster to send a reset link: dial tcp refused' });
     (el.querySelector('.pwrow .btn') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el.querySelector('.pw')?.textContent).not.toContain('fresh-secret-1');
-    expect(el.querySelector('.pwnote')?.textContent).toContain('not wired');
+    expect(el.querySelector('.pwnote')?.textContent).toContain('could not ask the cluster to send a reset link');
   });
 
   it('shows the URL error rather than an empty services panel when the list cannot be read', () => {

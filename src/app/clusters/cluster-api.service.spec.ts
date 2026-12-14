@@ -57,13 +57,13 @@ describe('ClusterApiService', () => {
     expect(http.expectOne('https://cluster.example/api/v1/clusters/sp-acme-gke/urls').request.method).toBe('GET');
   });
 
-  it('POSTs the admin-password rotation and returns the password the response carries', () => {
+  it('POSTs the admin-password reset and hands back the address the link went to', () => {
     configure({ clusterApi: 'https://cluster.example' });
     let got = '';
-    service.rotateAdminPassword('sp-acme-gke').subscribe((r) => (got = r.password));
-    const req = http.expectOne('https://cluster.example/api/v1/clusters/sp-acme-gke/admin-password/rotate');
+    service.resetAdminPassword('sp-acme-gke').subscribe((r) => (got = r.email));
+    const req = http.expectOne('https://cluster.example/api/v1/clusters/sp-acme-gke/admin-password/reset');
     expect(req.request.method).toBe('POST');
-    req.flush({ password: 'fresh-secret-1' });
-    expect(got).toBe('fresh-secret-1');
+    req.flush({ email: 'platform-admin@acme.shipproven.com', sent: true });
+    expect(got).toBe('platform-admin@acme.shipproven.com');
   });
 });

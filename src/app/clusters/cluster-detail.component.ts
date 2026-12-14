@@ -112,11 +112,10 @@ import {
                   </div>
                 </div>
                 <div class="pwrow">
-                  <div class="pw" [class.on]="revealed">{{ revealed ? password : '••••••••••••••••' }}</div>
-                  <button class="btn sm" (click)="reveal(c)" [disabled]="pwBusy">{{ pwBusy ? 'Rotating…' : 'Show password' }}</button>
+                  <button class="btn sm" (click)="sendResetLink(c)" [disabled]="resetBusy">{{ resetBusy ? 'Sending…' : 'Email me a reset link' }}</button>
                 </div>
-                <p class="pwnote" *ngIf="rotateNote">{{ rotateNote }}</p>
-                <p class="pwhint">Showing it rotates it first, so what you see is yours alone.</p>
+                <p class="pwnote" *ngIf="resetNote">{{ resetNote }}</p>
+                <p class="pwhint">No password is ever shown here. The link goes to that mailbox, works once, and lets you set a new one.</p>
               </div>
             </div>
           </div>
@@ -229,14 +228,12 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
   updatedAgo = '';
 
   /** THE HANDOVER STATE (ready clusters only): the URL list, its error, the
-   *  subscription join, and the show-password flow. */
+   *  subscription join, and the reset-link flow. */
   urlGroups: { title: string; items: ClusterUrl[] }[] = [];
   urlsError = '';
   subsByCluster = new Map<string, SubscriptionRow>();
-  revealed = false;
-  password = '';
-  rotateNote = '';
-  pwBusy = false;
+  resetNote = '';
+  resetBusy = false;
 
   ngOnInit(): void {
     const name = this.route.snapshot.paramMap.get('clusterName') || '';
@@ -505,26 +502,24 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     return 'platform-admin@' + c.domain;
   }
 
-  /** Reveal = rotate first: the press sets a new password and shows it once. */
-  reveal(c: Cluster): void {
-    if (this.pwBusy) {
+  /** Email a one-time reset link to the platform-admin identity. The screen never
+   *  sees a password: the link goes to the mailbox and the person sets a new one. */
+  sendResetLink(c: Cluster): void {
+    if (this.resetBusy) {
       return;
     }
-    this.pwBusy = true;
+    this.resetBusy = true;
     this.api
-      .rotateAdminPassword(c.clusterName)
+      .resetAdminPassword(c.clusterName)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
-          this.pwBusy = false;
-          this.password = r.password;
-          this.revealed = true;
-          this.rotateNote = 'This password was set the moment you pressed Show — the old one no longer works. Copy it now and store it somewhere safe.';
+          this.resetBusy = false;
+          this.resetNote = 'A reset link is on its way to ' + r.email + '. Open it to set a new password.';
         },
         error: (e) => {
-          this.pwBusy = false;
-          this.rotateNote =
-            e?.error?.error || 'Password rotation is not wired for this cluster yet.';
+          this.resetBusy = false;
+          this.resetNote = e?.error?.error || 'Could not send a reset link for this cluster.';
         },
       });
   }
