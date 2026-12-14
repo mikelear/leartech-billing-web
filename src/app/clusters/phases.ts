@@ -27,6 +27,8 @@ export interface Cluster {
   status: ClusterStatus;
   message?: string;
   orderId?: string;
+  /** The owner's address the cluster's first PlatformAdmin is seeded with. */
+  adminEmail?: string;
   createdAt: string;
   updatedAt: string;
 }

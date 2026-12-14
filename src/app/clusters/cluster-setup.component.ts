@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { UserContextService } from '@mikelear/leartech-common';
 
 import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
 import { PHASES, TOTAL_MINUTES, clusterNameFor, domainFor } from './phases';
@@ -97,6 +98,7 @@ export class ClusterSetupComponent implements OnInit {
   private api = inject(ClusterApiService);
   private subs = inject(SubscriptionApiService);
   private router = inject(Router);
+  private userContext = inject(UserContextService);
   private destroyRef = inject(DestroyRef);
 
   customer = '';
@@ -178,7 +180,14 @@ export class ClusterSetupComponent implements OnInit {
 
   private createCluster(name: string): void {
     this.api
-      .create({ customer: name, domain: domainFor(name), orderId: this.orderId })
+      .create({
+        customer: name,
+        domain: domainFor(name),
+        orderId: this.orderId,
+        // The cluster's first PlatformAdmin is seeded with the owner's address:
+        // the one they signed in with, so the handover reset link has an inbox.
+        adminEmail: this.userContext.getCurrentUser()?.email || '',
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => this.router.navigate(['/clusters', res.cluster.clusterName]),

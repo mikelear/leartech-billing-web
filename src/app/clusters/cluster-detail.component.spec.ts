@@ -230,6 +230,13 @@ describe('ClusterDetailComponent', () => {
     expect(facts).toContain('Promo');
   });
 
+  it('names the owner as the admin when the cluster was seeded with their address', () => {
+    // The cluster's first PlatformAdmin IS the owner when the cluster was created
+    // with their address; the generated platform-admin@<domain> is the fallback.
+    setup(detail({ status: 'ready', message: '', adminEmail: 'mike.lear@verrian.example' }));
+    expect(el.querySelector('.who .em')?.textContent).toContain('mike.lear@verrian.example');
+  });
+
   it('emails a reset link and names the address it went to — no password is ever shown', () => {
     setup(detail({ status: 'ready', message: '' }));
     expect(el.querySelector('.pw')).toBeNull();

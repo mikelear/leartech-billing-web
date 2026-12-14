@@ -11,6 +11,8 @@ spec:
       {{- include "leartech-billing-web.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config-configmap.yaml") . | sha256sum }}
       labels:
         {{- include "leartech-billing-web.selectorLabels" . | nindent 8 }}
         # arrivals-observer's K8s ReplicaSet watcher requires both
