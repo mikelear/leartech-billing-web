@@ -455,12 +455,19 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (r) => {
           const items = r.items || [];
+          // WHAT A CUSTOMER WANTS TO OPEN, not every route the cluster serves. The API returns the
+          // exhaustive list (console, forge, observability, identity, platform, other) because the
+          // derivation from the platform repo is the truth about the cluster; which of those are worth
+          // PUTTING ON THIS SCREEN is a presentation decision, so it is made here.
+          //
+          // identity (auth-service, auth-ui, hydra, mailpit, across both worlds) and platform (gateway,
+          // ba-service, the MCP host) are the estate's own plumbing: the customer never types those
+          // hostnames - SSO carries them there - and mailpit is a mock inbox. Measured on customer17: 20
+          // hosts, of which 11 were these, which buried the nine that matter.
           const order: { key: string; title: string }[] = [
             { key: 'console', title: 'Your console' },
             { key: 'forge', title: 'Your forge & pipelines' },
             { key: 'observability', title: 'Observability' },
-            { key: 'identity', title: 'Identity (SSO for all of the above)' },
-            { key: 'platform', title: 'Platform' },
             { key: 'other', title: 'Other services' },
           ];
           this.urlGroups = order

@@ -48,6 +48,10 @@ function urls(over: Partial<ClusterUrl>[] = []): ClusterUrl[] {
     { name: 'sp-web', url: 'https://sp-web.acme.shipproven.com', group: 'console' },
     { name: 'hook-jx', url: 'https://hook-jx.acme.shipproven.com/hook', group: 'forge' },
     { name: 'grafana', url: 'https://grafana.acme.shipproven.com', group: 'observability' },
+    // The estate's own plumbing: the API returns these, the screen must not show them.
+    { name: 'auth-ui-sp-infra', url: 'https://auth-ui-sp-infra.acme.shipproven.com', group: 'identity' },
+    { name: 'mailpit-sp-infra', url: 'https://mailpit-sp-infra.acme.shipproven.com', group: 'identity' },
+    { name: 'gateway', url: 'https://gateway.acme.shipproven.com', group: 'platform' },
   ];
   return over.length ? over.map((u, i) => ({ ...base[i], ...u })) : base;
 }
@@ -206,6 +210,18 @@ describe('ClusterDetailComponent', () => {
     expect(links).toContain('https://sp-web.acme.shipproven.com');
     // The webhook route is pathPrefix /hook: the URL is the copyable one, path included.
     expect(links).toContain('https://hook-jx.acme.shipproven.com/hook');
+  });
+
+  it('leaves the estate\'s own plumbing off the screen: identity and platform hosts are not listed', () => {
+    setup(detail({ status: 'ready', message: '' }));
+    const links = Array.from(el.querySelectorAll('.urlrow a')).map((a) => a.getAttribute('href') || '');
+    expect(links).toContain('https://grafana.acme.shipproven.com');
+    expect(links.some((h) => h.includes('auth-ui-sp-infra'))).toBeFalse();
+    expect(links.some((h) => h.includes('mailpit'))).toBeFalse();
+    expect(links.some((h) => h.includes('gateway'))).toBeFalse();
+    const groups = Array.from(el.querySelectorAll('.urlgroup .g')).map((g) => g.textContent?.trim());
+    expect(groups).not.toContain('Identity (SSO for all of the above)');
+    expect(groups).not.toContain('Platform');
   });
 
   it('confirms the webhook URL it copied, naming where it goes', () => {
