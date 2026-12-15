@@ -224,6 +224,16 @@ describe('ClusterDetailComponent', () => {
     expect(groups).not.toContain('Platform');
   });
 
+  it('keeps a way back to the clusters list on the handover screen', () => {
+    // The footer used to sit inside the provisioning body, so a READY cluster — which renders the
+    // handover view instead — had no link out at all.
+    setup(detail({ status: 'ready', message: '' }));
+    const links = Array.from(el.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/clusters');
+    expect(links.length).toBeGreaterThan(0);
+    expect(el.querySelector('.foot')?.textContent).toContain('Back to clusters');
+    expect(el.querySelector('.backlink')?.textContent).toContain('All clusters');
+  });
+
   it('confirms the webhook URL it copied, naming where it goes', () => {
     setup(detail({ status: 'ready', message: '' }));
     const btn = el.querySelector('.urlrow button.copy') as HTMLButtonElement;

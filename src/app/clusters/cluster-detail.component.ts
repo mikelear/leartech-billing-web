@@ -52,6 +52,7 @@ import {
       <ng-container *ngIf="cluster as c">
         <div class="head">
           <div>
+            <a class="backlink" routerLink="/clusters">← All clusters</a>
             <h1>{{ c.clusterName }}</h1>
             <p class="sub">{{ c.domain }} · {{ c.project }} · started {{ startedAgo }}</p>
           </div>
@@ -192,12 +193,16 @@ import {
         </div>
 
 
+        </ng-container>
+
+        <!-- THE WAY OUT, ON BOTH SCREENS. It used to live inside the provisioning body, so a
+             READY cluster (which renders the handover view instead) had no link back — the
+             page was a dead end. -->
         <div class="foot">
           <span *ngIf="running">Last update {{ updatedAgo }} · refreshing every 5 seconds</span>
           <span *ngIf="!running">Last update {{ updatedAgo }}</span>
           <a routerLink="/clusters">Back to clusters</a>
         </div>
-        </ng-container>
       </ng-container>
     </div>
   `,
