@@ -1,7 +1,7 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { UserContextService } from '@mikelear/leartech-common';
+import { EnvironmentService, UserContextService } from '@mikelear/leartech-common';
 
 import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
 import { PHASES, TOTAL_MINUTES, clusterNameFor, domainFor } from './phases';
@@ -99,6 +99,7 @@ export class ClusterSetupComponent implements OnInit {
   private subs = inject(SubscriptionApiService);
   private router = inject(Router);
   private userContext = inject(UserContextService);
+  private env = inject(EnvironmentService);
   private destroyRef = inject(DestroyRef);
 
   customer = '';
@@ -125,9 +126,20 @@ export class ClusterSetupComponent implements OnInit {
   readonly phases = PHASES;
   readonly totalMinutes = TOTAL_MINUTES;
 
+  /**
+   * The estate's base domain, from the runtime config this chart renders (api.conf.json
+   * `baseDomain`). EMPTY when the config does not carry it: the address hint then shows nothing
+   * and the create call omits `domain`, which cluster-api derives from the same estate value —
+   * better than this file inventing a second spelling of it.
+   */
+  get baseDomain(): string {
+    const cfg = this.env.getEnvironment() as { baseDomain?: string };
+    return cfg.baseDomain || '';
+  }
+
   /** The facts the customer is SHOWN, derived from the one thing they typed. */
   get address(): string {
-    return domainFor(this.customer.trim());
+    return domainFor(this.customer.trim(), this.baseDomain) || 'an address we set for you';
   }
 
   get clusterName(): string {
@@ -179,10 +191,14 @@ export class ClusterSetupComponent implements OnInit {
   }
 
   private createCluster(name: string): void {
+    const domain = domainFor(name, this.baseDomain);
     this.api
       .create({
         customer: name,
-        domain: domainFor(name),
+        // Omitted when the runtime config carries no base domain: cluster-api then derives
+        // <customer>.<base> from the estate's one declaration. Sending '' would be the same
+        // thing in a way that reads like a value.
+        ...(domain ? { domain } : {}),
         orderId: this.orderId,
         // The cluster's first PlatformAdmin is seeded with the owner's address:
         // the one they signed in with, so the handover reset link has an inbox.

@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 
-import { UserContextService } from '@mikelear/leartech-common';
+import { EnvironmentService, UserContextService } from '@mikelear/leartech-common';
 
 import { ClusterSetupComponent } from './cluster-setup.component';
 import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
@@ -40,6 +40,9 @@ describe('ClusterSetupComponent', () => {
       imports: [FormsModule, RouterTestingModule],
       providers: [
         { provide: ClusterApiService, useValue: api },
+        // The estate's base domain comes from the runtime config the chart renders
+        // (api.conf.json `baseDomain`) — not from a literal in the component.
+        { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
         { provide: UserContextService, useValue: userCtx },
         { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
       ],
@@ -70,7 +73,7 @@ describe('ClusterSetupComponent', () => {
     fill('customer8');
     // The address is derived, not typed: this is the sentence that replaces the domain field.
     expect(text()).toContain('customer8.shipproven.com');
-    expect(domainFor('customer8')).toBe('customer8.shipproven.com');
+    expect(domainFor('customer8', 'shipproven.com')).toBe('customer8.shipproven.com');
     expect(fixture.componentInstance.repoName).toBe('sp-customer-customer8');
     // The name the console will use everywhere afterwards, shown before it is committed to.
     expect(fixture.componentInstance.clusterName).toBe('sp-customer8-gke');
@@ -175,6 +178,9 @@ describe('ClusterSetupComponent binds the credit', () => {
       declarations: [ClusterSetupComponent],
       providers: [
         { provide: ClusterApiService, useValue: api },
+        // The base domain comes from the runtime config (api.conf.json `baseDomain`); the
+        // component derives the address from it, so a test without it renders no address.
+        { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
         { provide: UserContextService, useValue: userCtx },
         { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
       ],
