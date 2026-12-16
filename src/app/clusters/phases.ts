@@ -84,8 +84,21 @@ export function clusterNameFor(customer: string): string {
   return customer ? 'sp-' + customer + '-gke' : 'sp-…-gke';
 }
 
-export function domainFor(customer: string): string {
-  return customer ? customer + '.shipproven.com' : '….shipproven.com';
+/**
+ * domainFor is the address the cluster answers on: <customer>.<baseDomain>.
+ *
+ * THE BASE DOMAIN IS A CLUSTER FACT, NOT A CONSTANT HERE. It arrives in the runtime config
+ * (api.conf.json `baseDomain`, rendered by this chart; its one declaration for the estate is
+ * BASE_DOMAIN in the provisioner's env, which is what Terraform creates the DNS zone for). It is
+ * a REQUIRED argument for that reason: a default in this file would be a second spelling of the
+ * estate's suffix, and the screen and the build agreeing only by coincidence is exactly what
+ * this replaces.
+ *
+ * Empty when either part is missing — the caller then shows nothing rather than inventing an
+ * address, and the create call omits `domain` so cluster-api derives it from the same place.
+ */
+export function domainFor(customer: string, baseDomain: string): string {
+  return customer && baseDomain ? customer + '.' + baseDomain : '';
 }
 
 /** Every step id, in build order. The pipeline's order, not alphabetical: a customer reads it downwards. */

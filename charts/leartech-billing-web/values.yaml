@@ -58,6 +58,12 @@ config:
   # subscriptionApi base URL (the SPA-side subscription join; the cluster↔subscription
   # review's Q3 decision).
   subscriptionApi: ""
+  # THE ESTATE'S BASE DOMAIN. A cluster is <customer>.<baseDomain> (customer17.shipproven.com)
+  # and the setup screen SHOWS that address rather than asking for it. It is a value here, not
+  # a literal in the SPA, because it is the same string Terraform creates the DNS zone for —
+  # the estate declares it once (BASE_DOMAIN in the provisioner's env) and a cluster's gitops
+  # values supply it here. EMPTY makes the screen omit `domain` and cluster-api derive it.
+  baseDomain: shipproven.com
   auth:
     clientId: frontend-services
     authority: ""
