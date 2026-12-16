@@ -178,6 +178,9 @@ describe('ClusterSetupComponent binds the credit', () => {
       declarations: [ClusterSetupComponent],
       providers: [
         { provide: ClusterApiService, useValue: api },
+        // The base domain comes from the runtime config (api.conf.json `baseDomain`); the
+        // component derives the address from it, so a test without it renders no address.
+        { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
         { provide: UserContextService, useValue: userCtx },
         { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
       ],
