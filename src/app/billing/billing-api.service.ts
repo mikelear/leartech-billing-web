@@ -43,6 +43,9 @@ export interface CreateOrderRequest {
   // changing an existing cluster's plan.
   clusterName?: string;
   promoCode?: string;
+  // The add-on codes chosen on the subscribe screen. billing-api prices them from
+  // the catalogue and grants each to the subscription when the order is paid.
+  features?: string[];
 }
 
 /**

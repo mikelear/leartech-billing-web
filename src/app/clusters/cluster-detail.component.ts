@@ -7,7 +7,10 @@ import {
   Cluster,
   PHASES,
   PHASE_STEPS,
+  Phase,
   Progress,
+  phasesFor,
+  stepsFor,
   STALE_AFTER_MS,
   Ticker,
   humanise,
@@ -221,7 +224,9 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
   ticker: Ticker = { label: 'Loading…', sinceMs: 0, stale: false, staleNote: '' };
   startedAgo = '';
 
-  readonly phases = PHASES;
+  /** THE PHASES AND STEPS THIS CLUSTER HAS, which is `PHASES` minus the add-on steps it was not sold. */
+  phases: Phase[] = PHASES;
+  private steps: string[] = PHASE_STEPS;
 
   private timer?: ReturnType<typeof setInterval>;
   private poll?: ReturnType<typeof setInterval>;
@@ -273,6 +278,8 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
         next: (d) => {
           const wasReady = this.cluster?.status === 'ready';
           this.cluster = d.cluster;
+          this.phases = phasesFor(d.cluster.features || []);
+          this.steps = stepsFor(d.cluster.features || []);
           this.progress = progressFor(d.cluster);
           this.loading = false;
           this.error = '';
@@ -410,7 +417,7 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     if (!this.cluster) {
       return 'todo';
     }
-    const idx = PHASE_STEPS.indexOf(step);
+    const idx = this.steps.indexOf(step);
     if (idx < this.progress.stepsDone) {
       return 'ok';
     }
@@ -421,7 +428,7 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
     if (phase === this.progress.currentPhase && this.progress.stepsDone === 0) {
       // No step named yet: the first step of the current phase is the honest guess, and it is labelled as such by
       // showing it as current rather than done.
-      return step === PHASES[phase].steps[0] ? 'now' : 'todo';
+      return step === this.phases[phase].steps[0] ? 'now' : 'todo';
     }
     return 'todo';
   }

@@ -64,6 +64,47 @@ function pipelineIds(yaml) {
   return ids;
 }
 
+/**
+ * The steps `pipeline.yaml` gates on a FEATURE: a `  - id: "x"` entry that carries `    feature: code`. A gated
+ * step runs only for a cluster sold that add-on, so `phasesFor()` drops it from the phases of a cluster without
+ * it — and the console has to know which steps those are to count the build honestly.
+ */
+function pipelineFeatures(yaml) {
+  const gated = new Map();
+  let inSteps = false;
+  let current = null;
+  for (const line of yaml.split('\n')) {
+    if (/^steps:/.test(line)) {
+      inSteps = true;
+      continue;
+    }
+    if (inSteps && /^[a-z]/.test(line)) inSteps = false;
+    if (!inSteps) continue;
+    const id = /^\s+-\s+id:\s*"?([a-z][a-z0-9-]*)"?\s*$/.exec(line);
+    if (id) {
+      current = id[1];
+      continue;
+    }
+    const f = /^\s+feature:\s*"?([a-z][a-z0-9-]*)"?\s*$/.exec(line);
+    if (f && current) gated.set(current, f[1]);
+  }
+  return gated;
+}
+
+/** The gating `phases.ts` restates as `FEATURE_STEPS`: step id -> catalogue feature code. */
+function consoleFeatureSteps(ts) {
+  const gated = new Map();
+  const block = /export const FEATURE_STEPS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(ts);
+  if (!block) {
+    fail.push(`${PHASES_TS} has no \`export const FEATURE_STEPS ... = {\` block`);
+    return gated;
+  }
+  const entry = /'([a-z][a-z0-9-]*)':\s*'([a-z][a-z0-9-]*)'/g;
+  let m;
+  while ((m = entry.exec(block[1])) !== null) gated.set(m[1], m[2]);
+  return gated;
+}
+
 /** The ids `phases.ts` groups, with which phase each landed in. */
 function consolePhases(ts) {
   const seen = [];
@@ -82,10 +123,12 @@ function consolePhases(ts) {
 }
 
 console.log(`== the console's phases, against ${REPO}@${REF} pipeline.yaml ==`);
-const ids = pipelineIds(fetchPipeline());
+const yaml = fetchPipeline();
+const ids = pipelineIds(yaml);
 if (ids.length === 0) fail.push(`pipeline.yaml at ${REF} declares no steps — the comparison would be vacuous`);
 
-const seen = consolePhases(readFileSync(PHASES_TS, 'utf8'));
+const phasesTs = readFileSync(PHASES_TS, 'utf8');
+const seen = consolePhases(phasesTs);
 const inConsole = new Set(seen.map((s) => s.id));
 const inPipeline = new Set(ids);
 
@@ -104,7 +147,26 @@ for (const [id, n] of counts) {
   if (n > 1) fail.push(`step ${id} appears in ${n} phases — the progress count would count it twice`);
 }
 
+// AND THE GATING AGREES. A step the pipeline runs only for one add-on has to be the same set here, on the same
+// code: a gated step the console does not know is counted in every cluster's "N of M", and a step the console
+// gates that the pipeline does not is a step removed from a build that will run it.
+const inPipelineFeature = pipelineFeatures(yaml);
+const inConsoleFeature = consoleFeatureSteps(phasesTs);
+for (const [step, code] of inPipelineFeature) {
+  if (!inConsoleFeature.has(step)) {
+    fail.push(`step ${step} is gated on "${code}" in the pipeline and those steps are not in FEATURE_STEPS — the console counts it for every cluster`);
+  } else if (inConsoleFeature.get(step) !== code) {
+    fail.push(`step ${step} is gated on "${code}" in the pipeline and on "${inConsoleFeature.get(step)}" in FEATURE_STEPS`);
+  }
+}
+for (const [step, code] of inConsoleFeature) {
+  if (!inPipelineFeature.has(step)) {
+    fail.push(`FEATURE_STEPS gates step ${step} on "${code}" and pipeline.yaml does not gate that step — the console hides a step the build runs`);
+  }
+}
+
 note.push(`${ids.length} steps in the pipeline, ${seen.length} grouped into ${new Set(seen.map((s) => s.phase)).size} phases`);
+note.push(`${inPipelineFeature.size} step(s) gated on a feature, and FEATURE_STEPS names the same ${inConsoleFeature.size}`);
 for (const n of note) console.log(`  note  ${n}`);
 
 if (fail.length) {

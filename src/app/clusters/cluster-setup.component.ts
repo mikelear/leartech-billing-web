@@ -1,10 +1,10 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { EnvironmentService, UserContextService } from '@mikelear/leartech-common';
 
 import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
-import { PHASES, TOTAL_MINUTES, clusterNameFor, domainFor } from './phases';
+import { PHASES, TOTAL_MINUTES, Phase, clusterNameFor, domainFor, phasesFor, totalMinutesFor } from './phases';
 
 /**
  * ClusterSetupComponent — the setup screen: ONE field, the address derived from it, and the five phases the
@@ -97,6 +97,7 @@ import { PHASES, TOTAL_MINUTES, clusterNameFor, domainFor } from './phases';
 export class ClusterSetupComponent implements OnInit {
   private api = inject(ClusterApiService);
   private subs = inject(SubscriptionApiService);
+  private route = inject(ActivatedRoute);
   private router = inject(Router);
   private userContext = inject(UserContextService);
   private env = inject(EnvironmentService);
@@ -109,6 +110,14 @@ export class ClusterSetupComponent implements OnInit {
   orderId = '';
 
   ngOnInit(): void {
+    // THE ADD-ONS THE CUSTOMER BOUGHT, carried from the subscribe screen (`?features=blockchain`): the phases
+    // shown here and the create call both follow them, so the wait promised is the build this cluster gets.
+    this.features = (this.route.snapshot.queryParamMap.get('features') || '')
+      .split(',')
+      .map((c) => c.trim().toLowerCase())
+      .filter((c) => c.length > 0);
+    this.phases = phasesFor(this.features);
+    this.totalMinutes = totalMinutesFor(this.features);
     this.subs
       .listUnbound()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -123,8 +132,9 @@ export class ClusterSetupComponent implements OnInit {
       });
   }
 
-  readonly phases = PHASES;
-  readonly totalMinutes = TOTAL_MINUTES;
+  features: string[] = [];
+  phases: Phase[] = PHASES;
+  totalMinutes = TOTAL_MINUTES;
 
   /**
    * The estate's base domain, from the runtime config this chart renders (api.conf.json
@@ -203,6 +213,9 @@ export class ClusterSetupComponent implements OnInit {
         // The cluster's first PlatformAdmin is seeded with the owner's address:
         // the one they signed in with, so the handover reset link has an inbox.
         adminEmail: this.userContext.getCurrentUser()?.email || '',
+        // The add-ons bought on the subscribe screen: cluster-api refuses one the subscription does not hold,
+        // and passes the rest to the provisioner as --features.
+        ...(this.features.length ? { features: this.features } : {}),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
