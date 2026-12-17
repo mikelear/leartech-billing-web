@@ -5,7 +5,7 @@ import { of, throwError } from 'rxjs';
 
 import { ClusterDetailComponent } from './cluster-detail.component';
 import { ClusterApiService, ClusterDetail, ClusterUrl, SubscriptionApiService, SubscriptionRow } from './cluster-api.service';
-import { Cluster, PHASE_STEPS } from './phases';
+import { Cluster, phasesFor, stepsFor } from './phases';
 
 /**
  * THE TEMPLATE, not just the rules. phases.spec.ts proves the maths; this proves the maths reaches the DOM —
@@ -121,10 +121,22 @@ describe('ClusterDetailComponent', () => {
 
   it('shows the progress count from the row, not from a timer', () => {
     setup(detail());
-    // DERIVED, not hardcoded: the count is the step's index in the pipeline order, and a grouping change should
-    // move this number rather than break the test.
-    const expected = PHASE_STEPS.indexOf('derive-secrets');
-    expect(el.querySelector('.barline .num')?.textContent).toContain(expected + ' of ' + PHASE_STEPS.length);
+    // DERIVED, not hardcoded: the count is the step's index in THIS cluster's steps — a cluster carrying no
+    // add-on does not count the feature-gated step, so the finished build still reaches its total.
+    const steps = stepsFor();
+    const expected = steps.indexOf('derive-secrets');
+    expect(el.querySelector('.barline .num')?.textContent).toContain(expected + ' of ' + steps.length);
+    expect(el.textContent).not.toContain('blockchain-pool');
+  });
+
+  it('shows the add-on step, and counts it, for a cluster that carries the add-on', () => {
+    setup(detail({ features: ['blockchain'], message: 'step blockchain-pool waiting for a Ready node' }));
+    expect(el.querySelector('.barline .num')?.textContent).toContain(
+      stepsFor(['blockchain']).indexOf('blockchain-pool') + ' of ' + stepsFor(['blockchain']).length,
+    );
+    // The step is in the phase that is open now, and it is the one named as running.
+    expect(el.querySelector('.step.now')?.textContent).toContain('blockchain-pool');
+    expect(phasesFor(['blockchain']).reduce<string[]>((all, p) => all.concat(p.steps), [])).toContain('blockchain-pool');
   });
 
   it('does not claim progress for a cluster that has not started', () => {
