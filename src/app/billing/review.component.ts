@@ -6,6 +6,8 @@ import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
 export type StripeLoader = (key: string) => Promise<Stripe | null>;
 import { EnvironmentService } from '@mikelear/leartech-common';
 import { BillingApiService, Order, PayResponse } from './billing-api.service';
+import { FeatureRow, SubscriptionApiService } from '../clusters/cluster-api.service';
+import { money } from './plans.component';
 
 /**
  * ReviewComponent — step 2. Review the plan, apply a promotion code (the one place a
@@ -62,6 +64,9 @@ import { BillingApiService, Order, PayResponse } from './billing-api.service';
         <div class="panel summary">
           <h2>Summary</h2>
           <div class="line"><span class="k">{{ planName() }}</span><span>{{ listPrice() }}</span></div>
+          <div class="line" *ngFor="let a of addons">
+            <span class="k">{{ a.name }}</span><span>{{ money(a.priceMicros) }}/mo</span>
+          </div>
           <div class="promo-chip" *ngIf="promo.trim()">🎁 Promotion <b>{{ promo.trim() }}</b> applied<span class="chip-note"> · single-use</span></div>
           <div class="line disc" *ngIf="promo.trim()"><span class="k">Promotion credit</span><span>−{{ listPrice() }}</span></div>
           <div class="tot"><span>Due today</span><span data-testid="due">{{ dueToday() }}</span></div>
@@ -89,6 +94,7 @@ export class ReviewComponent implements OnInit {
   private router = inject(Router);
   private api = inject(BillingApiService);
   private env = inject(EnvironmentService);
+  private subs = inject(SubscriptionApiService);
 
   plan = 'payg';
   // Set only when changing an existing cluster's plan (?cluster=<name>); blank for a
@@ -108,12 +114,35 @@ export class ReviewComponent implements OnInit {
   private elements: StripeElements | null = null;
   private orderId = '';
 
+  /** Add-on codes carried in ?features=blockchain,blocklist. */
+  featureCodes: string[] = [];
+  /** The catalogue rows for those codes (name + price for the summary). */
+  addons: FeatureRow[] = [];
+
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
     this.plan = q.get('plan') || 'payg';
     this.cluster = q.get('cluster') || '';
     this.existingCluster = this.cluster.trim().length > 0;
     this.promo = q.get('promo') || '';
+    this.featureCodes = (q.get('features') || '').split(',').map((c) => c.trim()).filter((c) => c.length > 0);
+    if (this.featureCodes.length) {
+      this.subs.listFeatures().subscribe({
+        next: (r) => {
+          const byCode = new Map((r.items || []).map((f) => [f.code, f]));
+          this.addons = this.featureCodes.map((c) => byCode.get(c)).filter((f): f is FeatureRow => !!f);
+        },
+        error: () => (this.addons = []),
+      });
+    }
+  }
+
+  addonsTotalMicros(): number {
+    return this.addons.reduce((all, a) => all + a.priceMicros, 0);
+  }
+
+  addonsLine(): string {
+    return money(this.addonsTotalMicros());
   }
 
   planName(): string {
@@ -129,7 +158,12 @@ export class ReviewComponent implements OnInit {
   }
 
   dueToday(): string {
-    return this.promo.trim() ? '£0.00' : this.listPrice();
+    if (this.promo.trim()) {
+      return '£0.00';
+    }
+    const base = this.plan === 'payg' ? 150_000_000 : 0;
+    const total = base + this.addonsTotalMicros();
+    return '£' + Math.round(total / 1_000_000).toFixed(2);
   }
 
   back(): void {

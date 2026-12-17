@@ -5,6 +5,7 @@ import { EnvironmentService } from '@mikelear/leartech-common';
 
 import { ReviewComponent } from './review.component';
 import { BillingApiService, Order } from './billing-api.service';
+import { SubscriptionApiService } from '../clusters/cluster-api.service';
 
 const ORDER: Order = {
   id: 'o1', tenantId: 't', planCode: 'payg', clusterName: '',
@@ -27,6 +28,11 @@ function setup(params: Record<string, string>, env: Record<string, unknown> = {}
       { provide: Router, useValue: router },
       { provide: BillingApiService, useValue: api },
       { provide: EnvironmentService, useValue: environment },
+      { provide: SubscriptionApiService, useValue: {
+        listFeatures: () => of({ items: [
+          { code: 'blockchain', name: 'EVM blockchain network', description: 'A private EVM chain', priceMicros: 400_000_000, requires: [] },
+        ] }),
+      } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: (k: string) => params[k] ?? null } } } },
     ],
   });
@@ -83,6 +89,18 @@ describe('ReviewComponent', () => {
     const { component } = setup({ plan: 'payg' });
     component.ngOnInit();
     expect(component.dueToday()).toBe('£150.00');
+    component.promo = 'LAUNCH-2026';
+    expect(component.dueToday()).toBe('£0.00');
+  });
+
+  it('carries an add-on from ?features= into the summary and the due total', () => {
+    const { component } = setup({ plan: 'payg', features: 'blockchain' });
+    component.ngOnInit();
+    expect(component.addons.length).toBe(1);
+    expect(component.addons[0].code).toBe('blockchain');
+    expect(component.addonsTotalMicros()).toBe(400_000_000);
+    // £150 plan + £400 add-on
+    expect(component.dueToday()).toBe('£550.00');
     component.promo = 'LAUNCH-2026';
     expect(component.dueToday()).toBe('£0.00');
   });

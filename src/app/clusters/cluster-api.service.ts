@@ -57,6 +57,37 @@ export class SubscriptionApiService {
   listUnbound(): Observable<{ items: SubscriptionRow[] }> {
     return this.http.get<{ items: SubscriptionRow[] }>(`${this.base()}/subscriptions/unbound`);
   }
+
+  /** The commercial plans subscription-api serves — the subscribe screen renders these. */
+  listPlans(): Observable<{ items: PlanRow[] }> {
+    return this.http.get<{ items: PlanRow[] }>(`${this.base()}/plans`);
+  }
+
+  /** The catalogue of optional capabilities (add-ons) a cluster can carry. */
+  listFeatures(): Observable<{ items: FeatureRow[] }> {
+    return this.http.get<{ items: FeatureRow[] }>(`${this.base()}/features`);
+  }
+}
+
+/** A plan as subscription-api serves it (the row, not a screen literal). */
+export interface PlanRow {
+  code: string;
+  name: string;
+  description: string;
+  billingModel: string;
+  priceMicros: number;
+  currency: string;
+  baseBudgetMicros: number;
+  active: boolean;
+}
+
+/** A feature as the catalogue serves it — an add-on the customer can buy. */
+export interface FeatureRow {
+  code: string;
+  name: string;
+  description: string;
+  priceMicros: number;
+  requires: string[];
 }
 
 /**
