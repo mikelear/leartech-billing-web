@@ -25,7 +25,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 
       <div class="btns">
         <button class="btn btn-ghost" (click)="manage()">Manage subscriptions</button>
-        <a class="btn btn-primary" routerLink="/clusters/new" data-testid="build-cluster">Build your cluster</a>
+        <a
+          class="btn btn-primary"
+          [routerLink]="['/clusters/new']"
+          [queryParams]="features ? { features: features } : {}"
+          data-testid="build-cluster"
+          >Build your cluster</a
+        >
       </div>
     </div>
   `,
@@ -38,12 +44,15 @@ export class SuccessComponent implements OnInit {
   plan = 'payg';
   cluster = '';
   promo = '';
+  /** The add-on codes bought with this subscription, carried through to the setup screen. */
+  features = '';
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
     this.plan = q.get('plan') || 'payg';
     this.cluster = q.get('cluster') || '';
     this.promo = q.get('promo') || '';
+    this.features = q.get('features') || '';
   }
 
   planName(): string {

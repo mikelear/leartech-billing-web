@@ -185,6 +185,9 @@ export class ReviewComponent implements OnInit {
         planCode: this.plan,
         clusterName: this.existingCluster ? this.cluster.trim() : undefined,
         promoCode: this.promo.trim() || undefined,
+        // The add-ons chosen on the subscribe screen travel ON THE ORDER: billing-api prices them, and a paid
+        // order grants each to the subscription — without them the selection is only a line on this page.
+        ...(this.featureCodes.length ? { features: this.featureCodes } : {}),
       })
       .subscribe({
         next: (order: Order) => this.pay(order.id),
@@ -240,7 +243,9 @@ export class ReviewComponent implements OnInit {
     }
     this.busy = true;
     this.error = '';
-    const returnUrl = `${window.location.origin}/success?order=${encodeURIComponent(this.orderId)}&plan=${encodeURIComponent(this.plan)}`;
+    const returnUrl =
+      `${window.location.origin}/success?order=${encodeURIComponent(this.orderId)}&plan=${encodeURIComponent(this.plan)}` +
+      (this.featureCodes.length ? `&features=${encodeURIComponent(this.featureCodes.join(','))}` : '');
     const { error } = await this.stripe.confirmPayment({
       elements: this.elements,
       confirmParams: { return_url: returnUrl },
@@ -258,6 +263,7 @@ export class ReviewComponent implements OnInit {
         plan: this.plan,
         cluster: order?.clusterName || undefined,
         promo: this.promo.trim() || undefined,
+        features: this.featureCodes.join(',') || undefined,
       },
     });
   }

@@ -105,6 +105,33 @@ describe('ReviewComponent', () => {
     expect(component.dueToday()).toBe('£0.00');
   });
 
+  it('sends the add-ons ON THE ORDER, and carries them on to success', () => {
+    const { component, router, api } = setup({ plan: 'payg', features: 'blockchain' });
+    api.createOrder.and.returnValue(of(ORDER));
+    api.payOrder.and.returnValue(of({ order: { ...ORDER, status: 'paid' } }));
+    component.ngOnInit();
+    component.confirm();
+
+    // The selection is not a line on this page: billing-api prices what the order carries and grants it on pay.
+    expect(api.createOrder).toHaveBeenCalledWith(jasmine.objectContaining({ features: ['blockchain'] }));
+    // And the setup screen has to know which build to promise, so the codes survive the redirect.
+    expect(router.navigate).toHaveBeenCalledWith(
+      ['/success'],
+      jasmine.objectContaining({ queryParams: jasmine.objectContaining({ features: 'blockchain' }) }),
+    );
+  });
+
+  it('sends no features field for an order with no add-ons', () => {
+    const { component, api } = setup({ plan: 'payg' });
+    api.createOrder.and.returnValue(of(ORDER));
+    api.payOrder.and.returnValue(of({ order: { ...ORDER, status: 'paid' } }));
+    component.ngOnInit();
+    component.confirm();
+
+    const sent = api.createOrder.calls.mostRecent().args[0];
+    expect(sent['features']).toBeUndefined();
+  });
+
   it('maps a rejected promotion code reason to inline copy by the input', () => {
     const { component, api } = setup({ plan: 'payg' });
     api.createOrder.and.returnValue(throwError(() => ({ error: { error: 'promo_invalid', reason: 'expired' } })));

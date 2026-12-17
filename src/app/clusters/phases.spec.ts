@@ -1,9 +1,15 @@
 import {
   ClusterStatus,
+  FEATURE_MINUTES,
+  FEATURE_STEPS,
   PHASES,
   PHASE_STEPS,
   STALE_AFTER_MS,
+  TOTAL_MINUTES,
   failureFor,
+  phasesFor,
+  stepsFor,
+  totalMinutesFor,
   humanise,
   stageOfMessage,
   unknownStepLine,
@@ -30,27 +36,79 @@ const NOW = new Date('2026-12-01T14:10:00Z').getTime();
 
 describe('phases', () => {
   /**
-   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 21 steps; this is that list in
+   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 22 steps; this is that list in
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
-  it('groups exactly the pipeline\'s twenty-one steps, once each, in build order', () => {
+  it('groups exactly the pipeline\'s twenty-two steps, once each, in build order', () => {
     // THE IDS ARE NAMES (leartech-cluster-api#41). They were '00'…'90' ten apart, which read as sections and
     // never carried the order — 60 and 65 run after 70 — so the number was a label that looked like an order.
     // Build order, which is what the screen renders, not the order they happen to be declared in.
     expect(PHASE_STEPS).toEqual([
       'crds', 'namespaces',
-      'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities',
+      'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities', 'blockchain-pool',
       'worlds', 'databases', 'derive-secrets', 'cnpg-roles',
       'hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads',
       'customer-forge-gitops', 'register-forge',
       'verify-oidc', 'verify-login', 'confidence',
     ]);
-    expect(PHASE_STEPS.length).toBe(21);
-    expect(new Set(PHASE_STEPS).size).toBe(21);
+    expect(PHASE_STEPS.length).toBe(22);
+    expect(new Set(PHASE_STEPS).size).toBe(22);
     expect(PHASES.length).toBe(5);
     // Every phase has work in it: an empty phase is a row on the screen that can never light up.
     PHASES.forEach((p) => expect(p.steps.length).toBeGreaterThan(0));
+  });
+
+  /**
+   * A GATED STEP IS STILL A STEP. `blockchain-pool` is in `PHASE_STEPS` — it is in pipeline.yaml, so it has to be
+   * grouped — and whether ONE cluster runs it is a separate question that `FEATURE_STEPS` answers.
+   */
+  it('groups the feature-gated step, and names the add-on that gates it', () => {
+    expect(FEATURE_STEPS['blockchain-pool']).toBe('blockchain');
+    expect(PHASE_STEPS).toContain('blockchain-pool');
+    expect(phaseOfStep('blockchain-pool')).toBeGreaterThanOrEqual(0);
+    // And the screen still reads its name out of a producer message like any other step.
+    expect(stepIdFromMessage('step blockchain-pool waiting for a Ready node')).toBe('blockchain-pool');
+  });
+
+  /**
+   * THE SCREEN COUNTS THE BUILD THIS CLUSTER IS GETTING. A cluster that was not sold the add-on never runs the
+   * gated step, so counting it leaves a finished build at "21 of 22" for ever.
+   */
+  describe('phasesFor / stepsFor', () => {
+    it('leaves the gated step out of a cluster that does not carry the add-on', () => {
+      expect(stepsFor()).toEqual(PHASE_STEPS.filter((s) => s !== 'blockchain-pool'));
+      expect(stepsFor([])).not.toContain('blockchain-pool');
+      expect(phasesFor().reduce((all, p) => all + p.steps.length, 0)).toBe(PHASE_STEPS.length - 1);
+      // THE BASE WAIT IS UNCHANGED by the add-on existing: `TOTAL_MINUTES` is the no-add-ons promise (43).
+      expect(totalMinutesFor()).toBe(TOTAL_MINUTES);
+    });
+
+    it('puts the gated step in the phases, and in the minutes, of a cluster that does', () => {
+      const withChain = phasesFor(['blockchain']);
+      expect(stepsFor(['blockchain'])).toEqual(PHASE_STEPS);
+      expect(withChain.reduce((all, p) => all + p.steps.length, 0)).toBe(PHASE_STEPS.length);
+      // Five groups either way: only the steps move, so no phase index the rest of the file reads shifts.
+      expect(withChain.length).toBe(PHASES.length);
+      expect(withChain.map((p) => p.key)).toEqual(PHASES.map((p) => p.key));
+      expect(totalMinutesFor(['blockchain'])).toBe(TOTAL_MINUTES + FEATURE_MINUTES['blockchain']);
+    });
+
+    it('prices the add-on only against the phase its step is in', () => {
+      const platform = PHASES.findIndex((p) => p.steps.indexOf('blockchain-pool') >= 0);
+      const withChain = phasesFor(['blockchain']);
+      expect(withChain[platform].minutes).toBe(PHASES[platform].minutes + FEATURE_MINUTES['blockchain']);
+      withChain.forEach((p, i) => {
+        if (i !== platform) {
+          expect(p.minutes).toBe(PHASES[i].minutes);
+        }
+      });
+    });
+
+    it('ignores an empty or unknown code rather than inventing a feature', () => {
+      expect(stepsFor(['', '  ', 'no-such-addon'])).toEqual(stepsFor([]));
+      expect(totalMinutesFor(['no-such-addon'])).toBe(TOTAL_MINUTES);
+    });
   });
 
   it('finds a step\'s phase, and -1 for an id it does not know', () => {
@@ -87,7 +145,25 @@ describe('phases', () => {
       const p = progressFor({ status: 'ready' });
       expect(p.settledPhases).toBe(PHASES.length);
       expect(p.currentPhase).toBe(-1);
+      // 21: the pipeline's 22 less the one gated step this cluster carries no add-on for.
       expect(p.stepsDone).toBe(21);
+      expect(p.stepsTotal).toBe(21);
+    });
+
+    it('counts the gated step for a cluster that carries the add-on', () => {
+      const p = progressFor({ status: 'ready', features: ['blockchain'] });
+      expect(p.stepsDone).toBe(22);
+      expect(p.stepsTotal).toBe(22);
+    });
+
+    it('counts the steps of the cluster at hand, not of the pipeline', () => {
+      const plain = progressFor({ status: 'provisioning', message: 'step worlds waiting for postgres' });
+      const chained = progressFor({ status: 'provisioning', message: 'step worlds waiting for postgres', features: ['blockchain'] });
+      // `worlds` runs after the gated step, so it is one step further along in the cluster that has it — and the
+      // finished count still reaches the total in both.
+      expect(chained.stepsDone).toBe(plain.stepsDone + 1);
+      expect(plain.stepsTotal).toBe(21);
+      expect(chained.stepsTotal).toBe(22);
     });
 
     it('points at the named step while provisioning', () => {
@@ -95,7 +171,8 @@ describe('phases', () => {
       expect(phaseOfStep('derive-secrets')).toBe(2);
       expect(p.currentPhase).toBe(2);
       expect(p.settledPhases).toBe(2);
-      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('derive-secrets'));
+      // The index in THIS cluster's steps — a cluster with no add-on does not count the gated step.
+      expect(p.stepsDone).toBe(stepsFor().indexOf('derive-secrets'));
     });
 
     it('starts at the first phase when the message names no step', () => {
@@ -108,7 +185,7 @@ describe('phases', () => {
       const p = progressFor({ status: 'failed', message: 'step verify-oidc verify-oidc-clients exited non-zero' });
       expect(p.currentPhase).toBe(-1);
       expect(p.settledPhases).toBe(4);
-      expect(p.stepsDone).toBe(PHASE_STEPS.indexOf('verify-oidc'));
+      expect(p.stepsDone).toBe(stepsFor().indexOf('verify-oidc'));
     });
 
     it('does not claim a phase for a failure with no named step', () => {

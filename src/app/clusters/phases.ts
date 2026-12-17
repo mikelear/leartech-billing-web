@@ -29,6 +29,8 @@ export interface Cluster {
   orderId?: string;
   /** The owner's address the cluster's first PlatformAdmin is seeded with. */
   adminEmail?: string;
+  /** The add-on codes this cluster carries, e.g. `blockchain` (cluster-api's `store.Cluster.Features`). */
+  features?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -50,8 +52,8 @@ export interface Phase {
 }
 
 /**
- * THE NINETEEN STEPS, GROUPED INTO FIVE. The grouping is a UI concern (a JSON stream of nineteen rows is a wall),
- * so it lives here rather than in the producer — but the STEP IDS come straight from `pipeline.yaml` in
+ * THE PIPELINE'S STEPS, GROUPED INTO FIVE. The grouping is a UI concern (a JSON stream of twenty-two rows is a
+ * wall), so it lives here rather than in the producer — but the STEP IDS come straight from `pipeline.yaml` in
  * leartech-cluster-api, and `PHASE_STEPS` is asserted to be exactly that list, so a step added there fails a test
  * here instead of vanishing from the screen.
  */
@@ -62,7 +64,7 @@ export interface Phase {
 export const PHASES: Phase[] = [
   { key: 'foundations', name: 'Preparing the foundations', steps: ['crds', 'namespaces'], minutes: 6 },
   { key: 'platform', name: 'Bringing up the platform',
-    steps: ['argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities'], minutes: 12 },
+    steps: ['argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities', 'blockchain-pool'], minutes: 12 },
   { key: 'databases', name: 'Creating your databases',
     steps: ['worlds', 'databases', 'derive-secrets', 'cnpg-roles'], minutes: 7 },
   { key: 'services', name: 'Starting your services',
@@ -72,8 +74,61 @@ export const PHASES: Phase[] = [
     steps: ['verify-oidc', 'verify-login', 'confidence'], minutes: 5 },
 ];
 
-/** The whole build, as the setup screen promises it. */
+/**
+ * THE STEP A FEATURE GATES. `pipeline.yaml` in leartech-cluster-api carries `feature: blockchain` on
+ * `blockchain-pool` (leartech-cluster-api#60), and the cluster template's runner skips a gated step for a cluster
+ * that was not sold the add-on — no run, no event, no row.
+ *
+ * step id -> catalogue code. `npm run check:phases` reads `feature:` from every step of pipeline.yaml and
+ * requires this map to be the same set, so a gated step the console does not know about fails the check rather
+ * than being counted for ever.
+ */
+export const FEATURE_STEPS: Record<string, string> = {
+  'blockchain-pool': 'blockchain',
+};
+
+/**
+ * WHAT AN ADD-ON ADDS TO THE WAIT, in minutes. NOT MEASURED: no customer cluster has been built with a chain
+ * node pool yet, so this is the step's own 600s timeout budget halved rather than a stopwatch reading. The one
+ * number in this file that is an estimate, and it should be replaced by a measurement from the first chain build.
+ */
+export const FEATURE_MINUTES: Record<string, number> = { blockchain: 5 };
+
+/** The whole build, as the setup screen promises it — for a cluster with no add-ons. */
 export const TOTAL_MINUTES: number = PHASES.reduce((all, p) => all + p.minutes, 0);
+
+/** Whether a step runs for a cluster carrying these add-ons. An ungated step runs for every cluster. */
+function stepRuns(stepId: string, features: string[]): boolean {
+  const needs = FEATURE_STEPS[stepId];
+  return !needs || features.indexOf(needs) >= 0;
+}
+
+/**
+ * THE PHASES FOR ONE CLUSTER. The five groups, with the gated steps this cluster was not sold removed and the
+ * minutes those steps would have cost added when it was — so the "about N minutes" and the "N of M" the screens
+ * promise are the build this cluster is actually getting.
+ *
+ * The five GROUPS stay five: only their steps move. A phase index is read against `PHASES` elsewhere
+ * (`phaseOfStep`), so a cluster with an add-on has no sixth phase to shift the rest.
+ */
+export function phasesFor(features: string[] = []): Phase[] {
+  const carried = (features || []).map((f) => f.trim().toLowerCase()).filter((f) => f.length > 0);
+  return PHASES.map((p) => {
+    const gated = p.steps.filter((s) => FEATURE_STEPS[s] && stepRuns(s, carried));
+    const minutes = gated.reduce((all, s) => all + (FEATURE_MINUTES[FEATURE_STEPS[s]] || 0), 0);
+    return { ...p, steps: p.steps.filter((s) => stepRuns(s, carried)), minutes: p.minutes + minutes };
+  });
+}
+
+/** Every step id one cluster actually runs, in build order. */
+export function stepsFor(features: string[] = []): string[] {
+  return phasesFor(features).reduce<string[]>((all, p) => all.concat(p.steps), []);
+}
+
+/** The whole build in minutes for a cluster carrying these add-ons. */
+export function totalMinutesFor(features: string[] = []): number {
+  return phasesFor(features).reduce((all, p) => all + p.minutes, 0);
+}
 
 /**
  * clusterNameFor and domainFor are the two derivations the customer is SHOWN rather than asked for.
@@ -145,8 +200,11 @@ export interface Progress {
   stepsTotal: number;
 }
 
-export function progressFor(c: Pick<Cluster, 'status' | 'message'>): Progress {
-  const stepsTotal = PHASE_STEPS.length;
+export function progressFor(c: Pick<Cluster, 'status' | 'message' | 'features'>): Progress {
+  // THE STEPS THIS CLUSTER RUNS, not every step the pipeline declares: a gated step runs only for a cluster
+  // sold its add-on, so counting it here would leave a build that is finished sitting at "21 of 22" for ever.
+  const steps = stepsFor(c.features || []);
+  const stepsTotal = steps.length;
   switch (c.status) {
     case 'requested':
       return { settledPhases: 0, currentPhase: -1, stepsDone: 0, stepsTotal };
@@ -157,7 +215,7 @@ export function progressFor(c: Pick<Cluster, 'status' | 'message'>): Progress {
       // message. Without one, it failed "during" nothing the screen can point at, so no phase is claimed as done.
       const id = stepIdFromMessage(c.message);
       const phase = id ? phaseOfStep(id) : 0;
-      const done = id ? PHASE_STEPS.indexOf(id) : 0;
+      const done = id ? steps.indexOf(id) : 0;
       return { settledPhases: phase, currentPhase: -1, stepsDone: done, stepsTotal };
     }
     case 'provisioning':
@@ -167,7 +225,7 @@ export function progressFor(c: Pick<Cluster, 'status' | 'message'>): Progress {
       // cannot read.
       const id = stepIdFromMessage(c.message);
       if (id) {
-        const idx = PHASE_STEPS.indexOf(id);
+        const idx = steps.indexOf(id);
         return {
           settledPhases: phaseOfStep(id),
           currentPhase: phaseOfStep(id),

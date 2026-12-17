@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 
@@ -8,7 +8,7 @@ import { EnvironmentService, UserContextService } from '@mikelear/leartech-commo
 
 import { ClusterSetupComponent } from './cluster-setup.component';
 import { ClusterApiService, SubscriptionApiService } from './cluster-api.service';
-import { Cluster, PHASES, TOTAL_MINUTES, domainFor } from './phases';
+import { Cluster, FEATURE_MINUTES, PHASES, TOTAL_MINUTES, domainFor } from './phases';
 
 /**
  * THE SETUP SCREEN ASKS FOR ONE THING, AND THE ORDER OF THE TWO CALLS IS THE POINT.
@@ -196,5 +196,60 @@ describe('ClusterSetupComponent binds the credit', () => {
       orderId: 'order-9',
       adminEmail: 'mike.lear@verrian.example',
     });
+  });
+});
+
+// THE ADD-ONS BOUGHT ON THE SUBSCRIBE SCREEN REACH THE BUILD: the phases shown are the ones this cluster will
+// run, and the create call carries the codes so cluster-api can ask the provisioner for them.
+describe('ClusterSetupComponent follows the add-ons bought', () => {
+  function setupWith(query: Record<string, string>) {
+    const api = {
+      registerCustomer: () => of({ customer: { slug: 'acme' }, existed: false }),
+      create: jasmine.createSpy('create').and.returnValue(of({ cluster: { clusterName: 'sp-acme-gke' } })),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FormsModule, RouterTestingModule],
+      declarations: [ClusterSetupComponent],
+      providers: [
+        { provide: ClusterApiService, useValue: api },
+        { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
+        { provide: UserContextService, useValue: userCtx },
+        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: { get: (k: string) => query[k] ?? null } } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClusterSetupComponent);
+    fixture.detectChanges();
+    return { api, fixture };
+  }
+
+  it('promises the wait of a cluster WITH the add-on, and sends the code on create', () => {
+    const { api, fixture } = setupWith({ features: 'blockchain' });
+    const comp = fixture.componentInstance;
+    expect(comp.features).toEqual(['blockchain']);
+    expect(comp.totalMinutes).toBe(TOTAL_MINUTES + FEATURE_MINUTES['blockchain']);
+    expect(comp.phases.reduce<string[]>((all, p) => all.concat(p.steps), [])).toContain('blockchain-pool');
+
+    comp.customer = 'acme';
+    comp.submit();
+    expect(api.create).toHaveBeenCalledWith(jasmine.objectContaining({ features: ['blockchain'] }));
+  });
+
+  it('leaves a cluster with no add-on exactly as it was', () => {
+    const { api, fixture } = setupWith({});
+    const comp = fixture.componentInstance;
+    expect(comp.features).toEqual([]);
+    expect(comp.totalMinutes).toBe(TOTAL_MINUTES);
+    expect(comp.phases.reduce<string[]>((all, p) => all.concat(p.steps), [])).not.toContain('blockchain-pool');
+
+    comp.customer = 'acme';
+    comp.submit();
+    // The key is ABSENT, not empty: cluster-api's createRequest treats an absent list as today's behaviour.
+    const sent = api.create.calls.mostRecent().args[0];
+    expect(sent['features']).toBeUndefined();
   });
 });
