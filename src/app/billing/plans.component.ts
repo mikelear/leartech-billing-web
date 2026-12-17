@@ -1,5 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { Router } from '@angular/router';
+
+import { FeatureRow, PlanRow, SubscriptionApiService } from '../clusters/cluster-api.service';
 
 interface Plan {
   code: string;
@@ -10,6 +12,12 @@ interface Plan {
   contactSales?: boolean;
   features: string[];
   recommended?: boolean;
+}
+
+/** priceMicros -> "£150" (whole pounds; the plans are priced in round pounds). */
+export function money(micros: number): string {
+  const whole = Math.round(micros / 1_000_000);
+  return '£' + whole.toLocaleString('en-GB');
 }
 
 /**
@@ -45,6 +53,19 @@ interface Plan {
         </div>
       </div>
 
+      <div class="addons" *ngIf="addons.length">
+        <h2>Add-ons</h2>
+        <p class="sub">Optional capabilities for this cluster. You can add more later.</p>
+        <div class="card addon" *ngFor="let a of addons" [class.sel]="addonSelected(a.code)"
+             (click)="toggleAddon(a.code)" [attr.data-testid]="'addon-' + a.code">
+          <div class="pname">{{ a.name }}</div>
+          <div class="pdesc">{{ a.description }}</div>
+          <div class="price">{{ money(a.priceMicros) }}<small> /mo</small></div>
+        </div>
+      </div>
+
+      <p class="err" *ngIf="error" data-testid="error">{{ error }}</p>
+
       <div class="foot">
         <span class="note">Enterprise is quoted by our team. Pay as you go starts as soon as you confirm.</span>
         <button class="btn btn-primary" (click)="continue()" [disabled]="!canContinue()" data-testid="continue">Continue →</button>
@@ -53,24 +74,67 @@ interface Plan {
   `,
   styleUrls: ['./billing.scss'],
 })
-export class PlansComponent {
+export class PlansComponent implements OnInit {
   private router = inject(Router);
+  private subs = inject(SubscriptionApiService);
 
-  plans: Plan[] = [
-    {
-      code: 'payg', name: 'Pay as you go',
-      desc: 'Usage-billed. Start now; raise the budget with top-ups whenever you need more.',
-      price: '£150', priceSub: '/mo',
-      features: ['£150 included budget / month', 'One cluster, fully managed', 'Top up on demand', 'All platform capabilities'],
-    },
-    {
-      code: 'enterprise', name: 'Enterprise',
-      desc: 'Flat monthly with a large included budget, priority support and an SLA. For production workloads.',
-      price: 'Contact sales', contactSales: true,
-      features: ['Custom included budget', 'Multiple clusters & regions', 'Priority support & SLA', 'Volume & committed-use pricing'],
-    },
-  ];
-  selected = 'payg';
+  plans: Plan[] = [];
+  addons: FeatureRow[] = [];
+  selected = '';
+  selectedAddons: string[] = [];
+  loading = true;
+  error = '';
+
+  ngOnInit(): void {
+    this.subs.listPlans().subscribe({
+      next: (r) => {
+        this.plans = (r.items || []).map((p) => this.toPlan(p));
+        if (!this.selected && this.plans.length) {
+          const first = this.plans.find((p) => !p.contactSales) || this.plans[0];
+          this.selected = first.code;
+        }
+        this.loading = false;
+      },
+      error: () => {
+        this.loading = false;
+        this.error = 'Could not load the plans. Please try again.';
+      },
+    });
+    this.subs.listFeatures().subscribe({
+      next: (r) => (this.addons = r.items || []),
+      error: () => (this.addons = []),
+    });
+  }
+
+  private toPlan(p: PlanRow): Plan {
+    const contactSales = p.priceMicros <= 0 && p.billingModel !== 'pay_as_you_go';
+    return {
+      code: p.code,
+      name: p.name,
+      desc: p.description,
+      price: contactSales ? 'Contact sales' : money(p.priceMicros),
+      priceSub: contactSales ? undefined : '/mo',
+      contactSales,
+      features: p.baseBudgetMicros > 0 ? [money(p.baseBudgetMicros) + ' included budget / month'] : [],
+    };
+  }
+
+  money(micros: number): string {
+    return money(micros);
+  }
+
+  toggleAddon(code: string): void {
+    const i = this.selectedAddons.indexOf(code);
+    if (i >= 0) {
+      this.selectedAddons.splice(i, 1);
+    } else {
+      this.selectedAddons.push(code);
+    }
+  }
+
+  addonSelected(code: string): boolean {
+    return this.selectedAddons.indexOf(code) >= 0;
+  }
 
   canContinue(): boolean {
     const p = this.plans.find((x) => x.code === this.selected);
@@ -81,6 +145,10 @@ export class PlansComponent {
     if (!this.canContinue()) {
       return;
     }
-    this.router.navigate(['/review'], { queryParams: { plan: this.selected } });
+    const q: Record<string, string> = { plan: this.selected };
+    if (this.selectedAddons.length) {
+      q['features'] = this.selectedAddons.slice().sort().join(',');
+    }
+    this.router.navigate(['/review'], { queryParams: q });
   }
 }
