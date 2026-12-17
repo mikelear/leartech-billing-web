@@ -137,6 +137,10 @@ export class ReviewComponent implements OnInit {
     }
   }
 
+  money(micros: number): string {
+    return money(micros);
+  }
+
   addonsTotalMicros(): number {
     return this.addons.reduce((all, a) => all + a.priceMicros, 0);
   }
