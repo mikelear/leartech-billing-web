@@ -44,7 +44,13 @@ describe('ClusterSetupComponent', () => {
         // (api.conf.json `baseDomain`) — not from a literal in the component.
         { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
         { provide: UserContextService, useValue: userCtx },
-        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
+        {
+          provide: SubscriptionApiService,
+          useValue: {
+            listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }),
+            listSubscriptionFeatures: () => of({ items: [] }),
+          },
+        },
       ],
     });
     fixture = TestBed.createComponent(ClusterSetupComponent);
@@ -182,7 +188,13 @@ describe('ClusterSetupComponent binds the credit', () => {
         // component derives the address from it, so a test without it renders no address.
         { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
         { provide: UserContextService, useValue: userCtx },
-        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
+        {
+          provide: SubscriptionApiService,
+          useValue: {
+            listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }),
+            listSubscriptionFeatures: () => of({ items: [] }),
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(ClusterSetupComponent);
@@ -202,7 +214,7 @@ describe('ClusterSetupComponent binds the credit', () => {
 // THE ADD-ONS BOUGHT ON THE SUBSCRIBE SCREEN REACH THE BUILD: the phases shown are the ones this cluster will
 // run, and the create call carries the codes so cluster-api can ask the provisioner for them.
 describe('ClusterSetupComponent follows the add-ons bought', () => {
-  function setupWith(query: Record<string, string>) {
+  function setupWith(query: Record<string, string>, bought: string[] = []) {
     const api = {
       registerCustomer: () => of({ customer: { slug: 'acme' }, existed: false }),
       create: jasmine.createSpy('create').and.returnValue(of({ cluster: { clusterName: 'sp-acme-gke' } })),
@@ -215,7 +227,14 @@ describe('ClusterSetupComponent follows the add-ons bought', () => {
         { provide: ClusterApiService, useValue: api },
         { provide: EnvironmentService, useValue: { getEnvironment: () => ({ baseDomain: 'shipproven.com' }) } },
         { provide: UserContextService, useValue: userCtx },
-        { provide: SubscriptionApiService, useValue: { listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }) } },
+        {
+          provide: SubscriptionApiService,
+          useValue: {
+            listUnbound: () => of({ items: [{ id: 's1', orderId: 'order-9' }] }),
+            listSubscriptionFeatures: () =>
+              of({ items: bought.map((featureCode) => ({ subscriptionId: 's1', featureCode })) }),
+          },
+        },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: { get: (k: string) => query[k] ?? null } } },
@@ -233,6 +252,22 @@ describe('ClusterSetupComponent follows the add-ons bought', () => {
     expect(comp.features).toEqual(['blockchain']);
     expect(comp.totalMinutes).toBe(TOTAL_MINUTES + FEATURE_MINUTES['blockchain']);
     expect(comp.phases.reduce<string[]>((all, p) => all.concat(p.steps), [])).toContain('blockchain-pool');
+
+    comp.customer = 'acme';
+    comp.submit();
+    expect(api.create).toHaveBeenCalledWith(jasmine.objectContaining({ features: ['blockchain'] }));
+  });
+
+  /**
+   * THE SUBSCRIPTION IS THE RECORD, NOT THE URL. A customer who closes the tab and comes back to /clusters/new
+   * has no `?features=` at all — and the build then ran without the add-on the order had paid for (measured:
+   * the order carried `blockchain`, the cluster row came out `[]`).
+   */
+  it('reads the add-ons bought from the subscription when the URL carries none', () => {
+    const { api, fixture } = setupWith({}, ['blockchain']);
+    const comp = fixture.componentInstance;
+    expect(comp.features).toEqual(['blockchain']);
+    expect(comp.totalMinutes).toBe(TOTAL_MINUTES + FEATURE_MINUTES['blockchain']);
 
     comp.customer = 'acme';
     comp.submit();

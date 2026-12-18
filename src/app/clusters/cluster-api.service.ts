@@ -67,6 +67,20 @@ export class SubscriptionApiService {
   listFeatures(): Observable<{ items: FeatureRow[] }> {
     return this.http.get<{ items: FeatureRow[] }>(`${this.base()}/features`);
   }
+
+  /** Which capabilities THIS subscription holds — what the customer has bought. */
+  listSubscriptionFeatures(id: string): Observable<{ items: SubscriptionFeatureRow[] }> {
+    return this.http.get<{ items: SubscriptionFeatureRow[] }>(
+      `${this.base()}/subscriptions/${encodeURIComponent(id)}/features`,
+    );
+  }
+}
+
+/** One capability granted to a subscription, as subscription-api records it. */
+export interface SubscriptionFeatureRow {
+  subscriptionId: string;
+  featureCode: string;
+  grantedBy?: string;
 }
 
 /** A plan as subscription-api serves it (the row, not a screen literal). */

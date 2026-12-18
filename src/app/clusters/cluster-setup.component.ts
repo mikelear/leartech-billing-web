@@ -112,12 +112,12 @@ export class ClusterSetupComponent implements OnInit {
   ngOnInit(): void {
     // THE ADD-ONS THE CUSTOMER BOUGHT, carried from the subscribe screen (`?features=blockchain`): the phases
     // shown here and the create call both follow them, so the wait promised is the build this cluster gets.
-    this.features = (this.route.snapshot.queryParamMap.get('features') || '')
-      .split(',')
-      .map((c) => c.trim().toLowerCase())
-      .filter((c) => c.length > 0);
-    this.phases = phasesFor(this.features);
-    this.totalMinutes = totalMinutesFor(this.features);
+    this.setFeatures(
+      (this.route.snapshot.queryParamMap.get('features') || '')
+        .split(',')
+        .map((c) => c.trim().toLowerCase())
+        .filter((c) => c.length > 0),
+    );
     this.subs
       .listUnbound()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -125,11 +125,42 @@ export class ClusterSetupComponent implements OnInit {
         next: (r) => {
           const credit = (r.items || [])[0];
           this.orderId = credit?.orderId || '';
+          if (credit?.id) {
+            this.loadBoughtAddons(credit.id);
+          }
         },
         error: () => {
           this.orderId = '';
         },
       });
+  }
+
+  /**
+   * THE ADD-ONS FOLLOW THE SUBSCRIPTION, NOT THE URL. `?features=` is only how the subscribe screen hands them
+   * over; a customer who closes the tab and comes back to /clusters/new arrives with no query at all — and the
+   * build then ran without the add-on they had paid for (measured: the order carried `blockchain`, the cluster
+   * row came out with `[]`). The subscription is the record of what was bought, so it is what this screen reads.
+   */
+  private loadBoughtAddons(subscriptionId: string): void {
+    this.subs
+      .listSubscriptionFeatures(subscriptionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          const bought = (r.items || []).map((f) => f.featureCode);
+          const merged = this.features.concat(bought.filter((c) => this.features.indexOf(c) < 0));
+          this.setFeatures(merged);
+        },
+        // A features lookup that fails leaves the URL's codes (or none) rather than blocking the build.
+        error: () => undefined,
+      });
+  }
+
+  /** setFeatures is the one place the codes, the phases and the promised minutes move together. */
+  private setFeatures(codes: string[]): void {
+    this.features = codes.map((c) => c.trim().toLowerCase()).filter((c) => c.length > 0);
+    this.phases = phasesFor(this.features);
+    this.totalMinutes = totalMinutesFor(this.features);
   }
 
   features: string[] = [];
@@ -228,13 +259,22 @@ export class ClusterSetupComponent implements OnInit {
    * fail shows what the API said. The problems array is the whole point of the API's 400 — it names
    * every field at once — so it is rendered rather than replaced with "something went wrong".
    */
-  private fail(e: { error?: { error?: string; problems?: string[] }; message?: string }): void {
+  private fail(e: { status?: number; error?: { error?: string; problems?: string[] }; message?: string }): void {
     this.busy = false;
     const body = e?.error;
     if (body?.problems?.length) {
       this.error = body.problems.join('; ');
       return;
     }
-    this.error = body?.error || e?.message || 'Could not start the build.';
+    const said = body?.error || e?.message || '';
+    // A CLUSTER OF THIS NAME ALREADY EXISTS — 409. It is a dead end on this form: the name is taken, so pressing
+    // the button again can only answer the same way. The row it names is the cluster the customer came here to
+    // build, so open it rather than leaving them on an error with nothing to do.
+    if (e?.status === 409 && /already exists/i.test(said)) {
+      const name = this.clusterName;
+      this.router.navigate(['/clusters', name]);
+      return;
+    }
+    this.error = said || 'Could not start the build.';
   }
 }
