@@ -28,6 +28,23 @@ import { Cluster, Failure, failureFor, humanise } from './phases';
         <a class="btn p" [routerLink]="hasCredit ? ['/clusters', 'new'] : ['/']" data-testid="add-cluster">Add a cluster</a>
       </div>
 
+      <!-- A SUBSCRIPTION WAITING FOR A CLUSTER IS SHOWN, NOT HIDDEN BEHIND THE BUTTON.
+           It is a paid-for entitlement with no cluster on it: the row names it and links to the place the
+           cluster is built. Nothing else on this page says it exists, and "Add a cluster" routes silently
+           to the setup form because of it — which reads as the button going to the wrong screen. -->
+      <div class="credit" *ngIf="unbound.length" data-testid="unbound-subscriptions">
+        <b>{{ unbound.length }} subscription{{ unbound.length === 1 ? '' : 's' }} waiting for a cluster</b>
+        <span class="hint">Paid for, with no cluster built yet.</span>
+        <ul>
+          <li *ngFor="let u of unbound">
+            <span class="mono">{{ u.planCode || 'plan' }}</span>
+            <span class="sub2" *ngIf="u.promoCode"> · promo {{ u.promoCode }}</span>
+            <span class="sub2" *ngIf="u.orderId"> · order {{ u.orderId.slice(0, 8) }}</span>
+          </li>
+        </ul>
+        <a class="btn p s" [routerLink]="['/clusters', 'new']" data-testid="build-from-credit">Build its cluster</a>
+      </div>
+
       <p class="loading" *ngIf="loading">Loading your clusters…</p>
       <p class="err" *ngIf="error">{{ error }}</p>
 
@@ -91,6 +108,8 @@ export class ClustersListComponent implements OnInit {
   clusters: Cluster[] = [];
   subsByCluster = new Map<string, SubscriptionRow>();
   hasCredit = false;
+  /** The subscriptions with no cluster yet — the credit, NAMED rather than merely counted. */
+  unbound: SubscriptionRow[] = [];
   loading = true;
   error = '';
 
@@ -125,9 +144,11 @@ export class ClustersListComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
-          this.hasCredit = (r.items || []).length > 0;
+          this.unbound = r.items || [];
+          this.hasCredit = this.unbound.length > 0;
         },
         error: () => {
+          this.unbound = [];
           this.hasCredit = false;
         },
       });
