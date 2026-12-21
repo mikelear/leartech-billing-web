@@ -139,6 +139,31 @@ describe('ClustersListComponent credit routing', () => {
     expect(add.getAttribute('href')).toBe('/');
     expect(el.querySelector('[data-testid="build-first"]')).toBeNull();
   });
+
+  /**
+   * A PAID-FOR SUBSCRIPTION WITH NO CLUSTER IS SHOWN, NOT SILENTLY ROUTED AROUND.
+   * "Add a cluster" goes straight to the setup form when a subscription is unbound, and with clusters
+   * already on the page nothing said why — so the button looked like it went to the wrong screen.
+   */
+  it('names the unbound subscriptions on the page, with the plan and a build link', () => {
+    const el = setupWithCredit(
+      [cluster({ status: 'ready' })],
+      [{ id: 's1', clusterName: '', planCode: 'payg', orderId: '8c4f48f4-e3ff-4a15-8ff8-0179b6a51d3e', promoCode: 'BLOCKCHAIN-TRIAL' }],
+    );
+    const banner = el.querySelector('[data-testid="unbound-subscriptions"]') as HTMLElement;
+    expect(banner).toBeTruthy();
+    expect(banner.textContent).toContain('1 subscription waiting for a cluster');
+    expect(banner.textContent).toContain('payg');
+    expect(banner.textContent).toContain('BLOCKCHAIN-TRIAL');
+    expect(banner.textContent).toContain('8c4f48f4');
+    const build = banner.querySelector('[data-testid="build-from-credit"]') as HTMLAnchorElement;
+    expect(build.getAttribute('href')).toContain('/clusters/new');
+  });
+
+  it('shows no banner when nothing is unbound', () => {
+    const el = setupWithCredit([cluster({ status: 'ready' })], []);
+    expect(el.querySelector('[data-testid="unbound-subscriptions"]')).toBeNull();
+  });
 });
 
 // A FAILED row offers Retry build; clicking it calls the retry endpoint.
