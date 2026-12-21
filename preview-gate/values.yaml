@@ -3,7 +3,7 @@ image:
   # Pinned to pick up the HTTP_PROBES check (mikelear/leartech-dockerfiles#7).
   # Leaving as :latest could serve a cached older image with the env var
   # silently ignored — the very flake we're trying to close.
-  tag: 0.38.3
+  tag: 0.54.59
   pullPolicy: IfNotPresent
 
 stabilitySeconds: 30
