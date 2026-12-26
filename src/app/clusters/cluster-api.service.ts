@@ -186,6 +186,17 @@ export class ClusterApiService {
       {},
     );
   }
+
+  /**
+   * The cluster's SYSTEMS admin credential (sp-plan-infra's Hydra — the identity a Plan-built app
+   * signs in as). Shown, not emailed: that world's mail sink is the in-cluster mailpit, so a reset
+   * link has nowhere to go. Read from the cluster's own project GSM, per cluster.
+   */
+  planAdmin(name: string): Observable<{ email: string; password: string; role?: string }> {
+    return this.http.get<{ email: string; password: string; role?: string }>(
+      `${this.base()}/clusters/${encodeURIComponent(name)}/plan-admin`,
+    );
+  }
 }
 
 /** One service URL a cluster serves, grouped console/forge/observability/identity. */

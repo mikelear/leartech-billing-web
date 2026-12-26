@@ -885,6 +885,11 @@ h1 {
 .btn.sm { padding: 7px 12px; font-size: 11px; }
 .copied { font-size: 11px; color: #217a46; margin: 6px 0 0; }
 
+/* The SYSTEMS admin: the one credential the console SHOWS, because that plane's mail sink is the
+   in-cluster mailpit and a reset link would have nowhere to go. */
+.who.systems { margin-top: 14px; }
+.pwpw { display: inline-block; margin: 4px 0 0; padding: 8px 11px; border: 1px solid #1a1a1a; border-radius: 8px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #1a1a1a; word-break: break-all; }
+
 /* The way back from the detail screen, above the title so it is the first thing on a long page. */
 .backlink { font-size: 12px; color: #1a56db; text-decoration: none; display: inline-block; margin-bottom: 4px; }
 .backlink:hover { text-decoration: underline; }
