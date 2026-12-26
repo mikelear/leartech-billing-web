@@ -40,7 +40,7 @@ describe('phases', () => {
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
-  it('groups exactly the pipeline\'s twenty-two steps, once each, in build order', () => {
+  it('groups exactly the pipeline\'s twenty-three steps, once each, in build order', () => {
     // THE IDS ARE NAMES (leartech-cluster-api#41). They were '00'…'90' ten apart, which read as sections and
     // never carried the order — 60 and 65 run after 70 — so the number was a label that looked like an order.
     // Build order, which is what the screen renders, not the order they happen to be declared in.
@@ -48,12 +48,12 @@ describe('phases', () => {
       'crds', 'namespaces',
       'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities', 'blockchain-pool',
       'worlds', 'databases', 'derive-secrets', 'cnpg-roles',
-      'hook-jobs', 'first-user', 'test-data', 'gateway-clean', 'restart-workloads',
+      'hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
       'customer-forge-gitops', 'register-forge',
       'verify-oidc', 'verify-login', 'confidence',
     ]);
-    expect(PHASE_STEPS.length).toBe(22);
-    expect(new Set(PHASE_STEPS).size).toBe(22);
+    expect(PHASE_STEPS.length).toBe(23);
+    expect(new Set(PHASE_STEPS).size).toBe(23);
     expect(PHASES.length).toBe(5);
     // Every phase has work in it: an empty phase is a row on the screen that can never light up.
     PHASES.forEach((p) => expect(p.steps.length).toBeGreaterThan(0));
