@@ -120,6 +120,22 @@ import {
                 </div>
                 <p class="pwnote" *ngIf="resetNote">{{ resetNote }}</p>
                 <p class="pwhint">No password is ever shown here. The link goes to that mailbox, works once, and lets you set a new one.</p>
+                <div class="who systems">
+                  <span class="av">SA</span>
+                  <div>
+                    <div class="em">{{ systemsAdminEmail(c) }}</div>
+                    <div class="note">for the apps your Plans build</div>
+                  </div>
+                </div>
+                <div class="pwrow">
+                  <button class="btn sm" (click)="revealPlanAdmin(c)" [disabled]="planBusy">
+                    {{ planBusy ? 'Reading…' : (planFor(c) ? 'Hide' : 'Show password') }}
+                  </button>
+                  <button class="btn sm" *ngIf="planFor(c)" (click)="copy(planFor(c)!.password)">⧉ copy</button>
+                </div>
+                <p class="pwnote" *ngIf="planNote">{{ planNote }}</p>
+                <code class="pwpw" *ngIf="planFor(c) as p">{{ p.password }}</code>
+                <p class="pwhint">The systems plane has no mailbox (its mail sink is in-cluster), so this one is shown rather than emailed. It is the password the build seeded — it does not change.</p>
               </div>
             </div>
           </div>
@@ -540,6 +556,50 @@ export class ClusterDetailComponent implements OnInit, OnDestroy {
         error: (e) => {
           this.resetBusy = false;
           this.resetNote = e?.error?.error || 'Could not send a reset link for this cluster.';
+        },
+      });
+  }
+
+  /** The SYSTEMS admin credential, while the customer has asked to see it (per cluster). */
+  planByCluster = new Map<string, { email: string; password: string; role?: string }>();
+  planBusy = false;
+  planNote = '';
+
+  /** The systems admin's address: the name the build seeds (systems-admin@<domain>). */
+  systemsAdminEmail(c: Cluster): string {
+    return 'systems-admin@' + c.domain;
+  }
+
+  /** What the console already fetched for this cluster's systems admin, or undefined. */
+  planFor(c: Cluster): { email: string; password: string; role?: string } | undefined {
+    return this.planByCluster.get(c.clusterName);
+  }
+
+  /** Show (or hide) the systems admin credential: one read of that cluster's own GSM secret. */
+  revealPlanAdmin(c: Cluster): void {
+    if (this.planByCluster.has(c.clusterName)) {
+      this.planByCluster.delete(c.clusterName);
+      this.planNote = '';
+      return;
+    }
+    if (this.planBusy) {
+      return;
+    }
+    this.planBusy = true;
+    this.planNote = '';
+    this.api
+      .planAdmin(c.clusterName)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => {
+          this.planBusy = false;
+          this.planByCluster.set(c.clusterName, r);
+        },
+        error: (e) => {
+          this.planBusy = false;
+          this.planNote =
+            e?.error?.error ||
+            'Could not read this cluster\'s systems admin credential — the build may not have seeded it yet.';
         },
       });
   }
