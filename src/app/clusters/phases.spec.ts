@@ -36,7 +36,7 @@ const NOW = new Date('2026-12-01T14:10:00Z').getTime();
 
 describe('phases', () => {
   /**
-   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 22 steps; this is that list in
+   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 23 steps; this is that list in
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
@@ -73,7 +73,7 @@ describe('phases', () => {
 
   /**
    * THE SCREEN COUNTS THE BUILD THIS CLUSTER IS GETTING. A cluster that was not sold the add-on never runs the
-   * gated step, so counting it leaves a finished build at "21 of 22" for ever.
+   * gated step, so counting it leaves a finished build at "22 of 23" for ever.
    */
   describe('phasesFor / stepsFor', () => {
     it('leaves the gated step out of a cluster that does not carry the add-on', () => {
@@ -145,15 +145,15 @@ describe('phases', () => {
       const p = progressFor({ status: 'ready' });
       expect(p.settledPhases).toBe(PHASES.length);
       expect(p.currentPhase).toBe(-1);
-      // 21: the pipeline's 22 less the one gated step this cluster carries no add-on for.
-      expect(p.stepsDone).toBe(21);
-      expect(p.stepsTotal).toBe(21);
+      // 22: the pipeline's 23 less the one gated step this cluster carries no add-on for.
+      expect(p.stepsDone).toBe(22);
+      expect(p.stepsTotal).toBe(22);
     });
 
     it('counts the gated step for a cluster that carries the add-on', () => {
       const p = progressFor({ status: 'ready', features: ['blockchain'] });
-      expect(p.stepsDone).toBe(22);
-      expect(p.stepsTotal).toBe(22);
+      expect(p.stepsDone).toBe(23);
+      expect(p.stepsTotal).toBe(23);
     });
 
     it('counts the steps of the cluster at hand, not of the pipeline', () => {
@@ -162,8 +162,8 @@ describe('phases', () => {
       // `worlds` runs after the gated step, so it is one step further along in the cluster that has it — and the
       // finished count still reaches the total in both.
       expect(chained.stepsDone).toBe(plain.stepsDone + 1);
-      expect(plain.stepsTotal).toBe(21);
-      expect(chained.stepsTotal).toBe(22);
+      expect(plain.stepsTotal).toBe(22);
+      expect(chained.stepsTotal).toBe(23);
     });
 
     it('points at the named step while provisioning', () => {
@@ -278,11 +278,11 @@ describe('phases', () => {
       expect(f!.faultNote).toContain('nothing is needed from you');
     });
 
-    it('says 20 of 21 for that row, because the message names the step', () => {
+    it('says 21 of 22 for that row, because the message names the step', () => {
       const p = progressFor(row({ status: 'failed', message: KILLED }));
-      // 20 of 21: `confidence` is the LAST step, so a failure there is the twentieth settled.
-      expect(p.stepsDone).toBe(20);
-      expect(p.stepsTotal).toBe(21);
+      // 21 of 22: `confidence` is the LAST step, so a failure there is the twenty-first settled.
+      expect(p.stepsDone).toBe(21);
+      expect(p.stepsTotal).toBe(22);
       expect(p.settledPhases).toBe(4);
     });
 
