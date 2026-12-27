@@ -36,7 +36,7 @@ const NOW = new Date('2026-12-01T14:10:00Z').getTime();
 
 describe('phases', () => {
   /**
-   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 23 steps; this is that list in
+   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 24 steps; this is that list in
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
@@ -49,11 +49,11 @@ describe('phases', () => {
       'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities', 'blockchain-pool',
       'worlds', 'databases', 'derive-secrets', 'cnpg-roles',
       'hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
-      'customer-forge-gitops', 'register-forge',
+      'customer-forge-gitops', 'register-forge', 'forge-templates',
       'verify-oidc', 'verify-login', 'confidence',
     ]);
-    expect(PHASE_STEPS.length).toBe(23);
-    expect(new Set(PHASE_STEPS).size).toBe(23);
+    expect(PHASE_STEPS.length).toBe(24);
+    expect(new Set(PHASE_STEPS).size).toBe(24);
     expect(PHASES.length).toBe(5);
     // Every phase has work in it: an empty phase is a row on the screen that can never light up.
     PHASES.forEach((p) => expect(p.steps.length).toBeGreaterThan(0));
@@ -73,7 +73,7 @@ describe('phases', () => {
 
   /**
    * THE SCREEN COUNTS THE BUILD THIS CLUSTER IS GETTING. A cluster that was not sold the add-on never runs the
-   * gated step, so counting it leaves a finished build at "22 of 23" for ever.
+   * gated step, so counting it leaves a finished build at "23 of 24" for ever.
    */
   describe('phasesFor / stepsFor', () => {
     it('leaves the gated step out of a cluster that does not carry the add-on', () => {
@@ -145,15 +145,15 @@ describe('phases', () => {
       const p = progressFor({ status: 'ready' });
       expect(p.settledPhases).toBe(PHASES.length);
       expect(p.currentPhase).toBe(-1);
-      // 22: the pipeline's 23 less the one gated step this cluster carries no add-on for.
-      expect(p.stepsDone).toBe(22);
-      expect(p.stepsTotal).toBe(22);
+      // 23: the pipeline's 24 less the one gated step this cluster carries no add-on for.
+      expect(p.stepsDone).toBe(23);
+      expect(p.stepsTotal).toBe(23);
     });
 
     it('counts the gated step for a cluster that carries the add-on', () => {
       const p = progressFor({ status: 'ready', features: ['blockchain'] });
-      expect(p.stepsDone).toBe(23);
-      expect(p.stepsTotal).toBe(23);
+      expect(p.stepsDone).toBe(24);
+      expect(p.stepsTotal).toBe(24);
     });
 
     it('counts the steps of the cluster at hand, not of the pipeline', () => {
@@ -162,8 +162,8 @@ describe('phases', () => {
       // `worlds` runs after the gated step, so it is one step further along in the cluster that has it — and the
       // finished count still reaches the total in both.
       expect(chained.stepsDone).toBe(plain.stepsDone + 1);
-      expect(plain.stepsTotal).toBe(22);
-      expect(chained.stepsTotal).toBe(23);
+      expect(plain.stepsTotal).toBe(23);
+      expect(chained.stepsTotal).toBe(24);
     });
 
     it('points at the named step while provisioning', () => {
@@ -278,11 +278,11 @@ describe('phases', () => {
       expect(f!.faultNote).toContain('nothing is needed from you');
     });
 
-    it('says 21 of 22 for that row, because the message names the step', () => {
+    it('says 22 of 23 for that row, because the message names the step', () => {
       const p = progressFor(row({ status: 'failed', message: KILLED }));
-      // 21 of 22: `confidence` is the LAST step, so a failure there is the twenty-first settled.
-      expect(p.stepsDone).toBe(21);
-      expect(p.stepsTotal).toBe(22);
+      // 22 of 23: `confidence` is the LAST step, so a failure there is the twenty-second settled.
+      expect(p.stepsDone).toBe(22);
+      expect(p.stepsTotal).toBe(23);
       expect(p.settledPhases).toBe(4);
     });
 
