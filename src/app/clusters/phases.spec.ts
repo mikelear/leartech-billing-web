@@ -36,7 +36,7 @@ const NOW = new Date('2026-12-01T14:10:00Z').getTime();
 
 describe('phases', () => {
   /**
-   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 24 steps; this is that list in
+   * THE STEP LIST IS THE PIPELINE'S. `pipeline.yaml` in leartech-cluster-api has 25 steps; this is that list in
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
@@ -52,8 +52,8 @@ describe('phases', () => {
       'customer-forge-gitops', 'register-forge', 'forge-templates',
       'verify-oidc', 'verify-login', 'confidence',
     ]);
-    expect(PHASE_STEPS.length).toBe(24);
-    expect(new Set(PHASE_STEPS).size).toBe(24);
+    expect(PHASE_STEPS.length).toBe(25);
+    expect(new Set(PHASE_STEPS).size).toBe(25);
     expect(PHASES.length).toBe(5);
     // Every phase has work in it: an empty phase is a row on the screen that can never light up.
     PHASES.forEach((p) => expect(p.steps.length).toBeGreaterThan(0));
@@ -73,11 +73,11 @@ describe('phases', () => {
 
   /**
    * THE SCREEN COUNTS THE BUILD THIS CLUSTER IS GETTING. A cluster that was not sold the add-on never runs the
-   * gated step, so counting it leaves a finished build at "23 of 24" for ever.
+   * gated step, so counting them leaves a finished build short of its total for ever.
    */
   describe('phasesFor / stepsFor', () => {
     it('leaves the gated step out of a cluster that does not carry the add-on', () => {
-      expect(stepsFor()).toEqual(PHASE_STEPS.filter((s) => s !== 'blockchain-pool'));
+      expect(stepsFor()).toEqual(PHASE_STEPS.filter((s) => s !== 'blockchain-pool' && s !== 'chain-bootstrap'));
       expect(stepsFor([])).not.toContain('blockchain-pool');
       expect(phasesFor().reduce((all, p) => all + p.steps.length, 0)).toBe(PHASE_STEPS.length - 1);
       // THE BASE WAIT IS UNCHANGED by the add-on existing: `TOTAL_MINUTES` is the no-add-ons promise (43).
@@ -145,15 +145,16 @@ describe('phases', () => {
       const p = progressFor({ status: 'ready' });
       expect(p.settledPhases).toBe(PHASES.length);
       expect(p.currentPhase).toBe(-1);
-      // 23: the pipeline's 24 less the one gated step this cluster carries no add-on for.
+      // 23: the pipeline's 25 less the TWO gated steps (blockchain-pool, chain-bootstrap) a cluster
+      // without the add-on never runs.
       expect(p.stepsDone).toBe(23);
       expect(p.stepsTotal).toBe(23);
     });
 
-    it('counts the gated step for a cluster that carries the add-on', () => {
+    it('counts the gated steps for a cluster that carries the add-on', () => {
       const p = progressFor({ status: 'ready', features: ['blockchain'] });
-      expect(p.stepsDone).toBe(24);
-      expect(p.stepsTotal).toBe(24);
+      expect(p.stepsDone).toBe(25);
+      expect(p.stepsTotal).toBe(25);
     });
 
     it('counts the steps of the cluster at hand, not of the pipeline', () => {
@@ -163,7 +164,7 @@ describe('phases', () => {
       // finished count still reaches the total in both.
       expect(chained.stepsDone).toBe(plain.stepsDone + 1);
       expect(plain.stepsTotal).toBe(23);
-      expect(chained.stepsTotal).toBe(24);
+      expect(chained.stepsTotal).toBe(25);
     });
 
     it('points at the named step while provisioning', () => {

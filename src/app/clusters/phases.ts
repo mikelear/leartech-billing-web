@@ -68,8 +68,8 @@ export const PHASES: Phase[] = [
   { key: 'databases', name: 'Creating your databases',
     steps: ['worlds', 'databases', 'derive-secrets', 'cnpg-roles'], minutes: 7 },
   { key: 'services', name: 'Starting your services',
-    steps: ['hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
-            'customer-forge-gitops', 'register-forge', 'forge-templates'], minutes: 13 },
+    steps: ['chain-bootstrap', 'hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
+            'customer-forge-gitops', 'register-forge', 'forge-templates'], minutes: 14 },
   { key: 'prove', name: 'Proving it all works',
     steps: ['verify-oidc', 'verify-login', 'confidence'], minutes: 5 },
 ];
@@ -85,6 +85,7 @@ export const PHASES: Phase[] = [
  */
 export const FEATURE_STEPS: Record<string, string> = {
   'blockchain-pool': 'blockchain',
+  'chain-bootstrap': 'blockchain',
 };
 
 /**
