@@ -69,7 +69,7 @@ export const PHASES: Phase[] = [
     steps: ['worlds', 'databases', 'derive-secrets', 'cnpg-roles'], minutes: 7 },
   { key: 'services', name: 'Starting your services',
     steps: ['chain-bootstrap', 'hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
-            'customer-forge-gitops', 'register-forge', 'forge-templates'], minutes: 14 },
+            'customer-forge-gitops', 'register-forge', 'forge-templates'], minutes: 13 },
   { key: 'prove', name: 'Proving it all works',
     steps: ['verify-oidc', 'verify-login', 'confidence'], minutes: 5 },
 ];
@@ -114,9 +114,23 @@ function stepRuns(stepId: string, features: string[]): boolean {
  */
 export function phasesFor(features: string[] = []): Phase[] {
   const carried = (features || []).map((f) => f.trim().toLowerCase()).filter((f) => f.length > 0);
+  // THE ADD-ON'S MINUTES ARE THE ADD-ON'S, NOT ITS STEPS'. An add-on can gate more than one step
+  // (blockchain gates `blockchain-pool` AND `chain-bootstrap`); FEATURE_MINUTES is "what an add-on
+  // adds to the wait", keyed by the add-on, so it is charged ONCE — against the phase of that
+  // add-on's first gated step — or the promise would grow by five minutes for every step a new
+  // add-on happens to need.
+  const priced = new Set<string>();
   return PHASES.map((p) => {
     const gated = p.steps.filter((s) => FEATURE_STEPS[s] && stepRuns(s, carried));
-    const minutes = gated.reduce((all, s) => all + (FEATURE_MINUTES[FEATURE_STEPS[s]] || 0), 0);
+    let minutes = 0;
+    for (const s of gated) {
+      const code = FEATURE_STEPS[s];
+      if (priced.has(code)) {
+        continue;
+      }
+      priced.add(code);
+      minutes += FEATURE_MINUTES[code] || 0;
+    }
     return { ...p, steps: p.steps.filter((s) => stepRuns(s, carried)), minutes: p.minutes + minutes };
   });
 }

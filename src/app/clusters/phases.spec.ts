@@ -40,7 +40,7 @@ describe('phases', () => {
    * build order. A step added upstream and not grouped here disappears from the screen silently — which is the
    * failure this literal exists to catch, so it is stated twice (the list, and the count).
    */
-  it('groups exactly the pipeline\'s twenty-three steps, once each, in build order', () => {
+  it('groups exactly the pipeline\'s twenty-five steps, once each, in build order', () => {
     // THE IDS ARE NAMES (leartech-cluster-api#41). They were '00'…'90' ten apart, which read as sections and
     // never carried the order — 60 and 65 run after 70 — so the number was a label that looked like an order.
     // Build order, which is what the screen renders, not the order they happen to be declared in.
@@ -48,7 +48,7 @@ describe('phases', () => {
       'crds', 'namespaces',
       'argo', 'eso-webhook', 'seed-secrets', 'identities', 'verify-identities', 'blockchain-pool',
       'worlds', 'databases', 'derive-secrets', 'cnpg-roles',
-      'hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
+      'chain-bootstrap', 'hook-jobs', 'first-user', 'plan-first-user', 'test-data', 'gateway-clean', 'restart-workloads',
       'customer-forge-gitops', 'register-forge', 'forge-templates',
       'verify-oidc', 'verify-login', 'confidence',
     ]);
@@ -63,8 +63,11 @@ describe('phases', () => {
    * A GATED STEP IS STILL A STEP. `blockchain-pool` is in `PHASE_STEPS` — it is in pipeline.yaml, so it has to be
    * grouped — and whether ONE cluster runs it is a separate question that `FEATURE_STEPS` answers.
    */
-  it('groups the feature-gated step, and names the add-on that gates it', () => {
+  it('groups the feature-gated steps, and names the add-on that gates them', () => {
     expect(FEATURE_STEPS['blockchain-pool']).toBe('blockchain');
+    expect(FEATURE_STEPS['chain-bootstrap']).toBe('blockchain');
+    expect(PHASE_STEPS).toContain('chain-bootstrap');
+    expect(phaseOfStep('chain-bootstrap')).toBeGreaterThanOrEqual(0);
     expect(PHASE_STEPS).toContain('blockchain-pool');
     expect(phaseOfStep('blockchain-pool')).toBeGreaterThanOrEqual(0);
     // And the screen still reads its name out of a producer message like any other step.
@@ -79,7 +82,10 @@ describe('phases', () => {
     it('leaves the gated step out of a cluster that does not carry the add-on', () => {
       expect(stepsFor()).toEqual(PHASE_STEPS.filter((s) => s !== 'blockchain-pool' && s !== 'chain-bootstrap'));
       expect(stepsFor([])).not.toContain('blockchain-pool');
-      expect(phasesFor().reduce((all, p) => all + p.steps.length, 0)).toBe(PHASE_STEPS.length - 1);
+      expect(stepsFor([])).not.toContain('chain-bootstrap');
+      // TWO gated steps for the one add-on: both leave the list, and the add-on's minutes are charged
+      // ONCE (asserted below) — a promise per step would drift with every step an add-on grows.
+      expect(phasesFor().reduce((all, p) => all + p.steps.length, 0)).toBe(PHASE_STEPS.length - 2);
       // THE BASE WAIT IS UNCHANGED by the add-on existing: `TOTAL_MINUTES` is the no-add-ons promise (43).
       expect(totalMinutesFor()).toBe(TOTAL_MINUTES);
     });
